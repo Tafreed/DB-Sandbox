@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { engines, info } from '../data/engines'
 import { QueryEditor } from '../editor/QueryEditor'
-import { api } from '../data/api'
 import type { EngineId, ExecEvent } from '../types'
 import { Icon, Panel, ResultTable, Sim } from '../ui'
 
@@ -89,7 +88,7 @@ export function Challenges() {
         <Panel kicker={`${info(c.engine).engine} · ${c.level}`} title={c.title} pad={false}>
           <div className="pb"><p style={{ margin: 0, fontSize: 15 }}>{c.task}</p></div>
           <div className="editor-wrap">
-            <QueryEditor key={c.id} path={`ch-${c.id}`} lang={eng.lang} value={q} onChange={v => setCode(s => ({ ...s, [c.id]: v }))} onRun={() => check()} validate={t => api.validate(c.engine, t)} height={150} />
+            <QueryEditor key={c.id} path={`ch-${c.id}`} lang={eng.lang} value={q} onChange={v => setCode(s => ({ ...s, [c.id]: v }))} onRun={() => check()} validate={t => eng.validate(t)} height={150} />
           </div>
           <div className="edbar">
             <button className="primary" onClick={check}><Icon n="task_alt" />Check</button>

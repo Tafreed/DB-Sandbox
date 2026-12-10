@@ -4,8 +4,47 @@
     {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "frontend-live",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "VITE_BACKEND=live",
+        "VITE_API_URL=http://localhost:8010",
+        "npm",
+        "--prefix",
+        "frontend",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
+      "port": 5174
+    },
+    {
+      "name": "api-live-check",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "CORS_ORIGINS=http://localhost:5174,http://127.0.0.1:5174",
+        "uv",
+        "run",
+        "--directory",
+        "backend",
+        "uvicorn",
+        "app.main:app",
+        "--port",
+        "8010"
+      ],
+      "port": 8010
     }
   ]
 }

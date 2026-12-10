@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStore, type Screen } from './store'
-import { BACKEND_MODE } from './data/api'
+import { BACKEND_MODE, IS_LIVE } from './data/api'
+import { API_URL } from './data/live'
 import { Icon } from './ui'
 import { Sandbox, SandboxTop } from './screens/Sandbox'
 import { Concurrency } from './screens/Concurrency'
@@ -44,6 +45,7 @@ export function App() {
     window.addEventListener('keydown', f)
     return () => window.removeEventListener('keydown', f)
   }, [])
+  useEffect(() => { useStore.getState().connect() }, [])
   const cur = all.find(i => i[0] === screen)!
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '')}>
@@ -66,7 +68,7 @@ export function App() {
           </div>
         ))}
         <div className="side-foot">
-          <span className="badge" title="All engines run in your browser. The FastAPI backend replaces this later."><span className="dot" /><span className="nav-l">{BACKEND_MODE === 'mock' ? 'mock backend' : 'live backend'}</span></span>
+          <span className="badge" title={IS_LIVE ? `Queries run on real engines through the API at ${API_URL}.` : 'All engines run in your browser. The FastAPI backend replaces this later.'}><span className="dot" /><span className="nav-l">{BACKEND_MODE === 'mock' ? 'mock backend' : 'live backend'}</span></span>
           <button className="ghost" onClick={toggleTheme} style={{ justifyContent: 'flex-start' }} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}><Icon n={theme === 'dark' ? 'light_mode' : 'dark_mode'} /><span className="nav-l">{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span></button>
         </div>
       </nav>
@@ -82,6 +84,7 @@ export function App() {
         </header>
         <div className="content">
           {!evalOk && <div className="errbox" style={{ marginBottom: 14, fontFamily: 'var(--sans)', fontSize: 13 }}><Icon n="warning" /><span>This page is open in a viewer that blocks in-page code compilation, so the SQL, MongoDB and Cypher engines can't run here. The concurrency, isolation, index, MVCC and crash labs still work. For everything, run the app locally with <span className="mono">npm run dev</span>.</span></div>}
+          {IS_LIVE && !['learn', 'sandbox'].includes(screen) && <div className="note" style={{ marginBottom: 14 }}>This lab still runs on the simulated engine.</div>}
           {screen === 'learn' && <Learn />}
           {screen === 'sandbox' && <Sandbox />}
           {screen === 'concurrency' && <Concurrency />}

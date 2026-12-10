@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { IS_LIVE } from '../data/api'
+import { API_URL, OfflineError, live, type LiveLabState } from '../data/live'
 import { TxLab, type Level, type StepOut } from '../data/mock/txlab'
 import { Tables } from '../views/DataView'
 import { QueryEditor } from '../editor/QueryEditor'
@@ -44,6 +46,7 @@ export const SCRIPTS: Script[] = [
 ]
 
 const LEVELS: Level[] = ['READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE']
+const TABLE_NAMES = ['accounts', 'products', 'doctors', 'customers']
 
 export function Concurrency() {
   const [si, setSi] = useState(0)
@@ -53,10 +56,57 @@ export function Concurrency() {
   const [pc, setPc] = useState(0)
   const [free, setFree] = useState({ T1: '', T2: '' })
   const [playing, setPlaying] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [liveState, setLiveState] = useState<LiveLabState | null>(null)
+  const [liveErr, setLiveErr] = useState<string | null>(null)
+  const [liveLevels, setLiveLevels] = useState<{ T1: Level; T2: Level }>({ T1: SCRIPTS[0].level, T2: SCRIPTS[0].level })
+  const liveIdRef = useRef<string | null>(null)
   const logBox = useRef<HTMLDivElement>(null)
   const plainBox = useRef<HTMLDivElement>(null)
 
-  const reset = (i = si) => {
+  if (!lab.current) { lab.current = new TxLab(); lab.current.onUpdate = bump }
+
+  const initLiveLab = useCallback(async (idx: number) => {
+    setBusy(true)
+    setLiveErr(null)
+    try {
+      const lv = SCRIPTS[idx].level
+      setLiveLevels({ T1: lv, T2: lv })
+      if (liveIdRef.current) {
+        try {
+          const st = await live.concurrency.resetLab(liveIdRef.current)
+          setLiveState(st)
+          setPc(0)
+          return
+        } catch {
+          liveIdRef.current = null
+        }
+      }
+      const st = await live.concurrency.createLab()
+      liveIdRef.current = st.id
+      setLiveState(st)
+      setPc(0)
+    } catch (e: any) {
+      setLiveErr(e instanceof OfflineError ? `${e.message} Start the backend with: cd backend && uv run uvicorn app.main:app --port ${new URL(API_URL).port || 8000}` : (e?.message || 'Could not reach PostgreSQL.'))
+    } finally {
+      setBusy(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!IS_LIVE) return
+    return () => {
+      const id = liveIdRef.current
+      liveIdRef.current = null
+      if (id) live.concurrency.deleteLab(id).catch(() => {})
+    }
+  }, [])
+
+  const reset = async (i = si) => {
+    if (IS_LIVE) {
+      await initLiveLab(i)
+      return
+    }
     const l = new TxLab()
     l.onUpdate = bump
     l.setLevel('T1', SCRIPTS[i].level); l.setLevel('T2', SCRIPTS[i].level)
@@ -64,57 +114,163 @@ export function Concurrency() {
     setPc(0)
     bump()
   }
-  if (!lab.current) { lab.current = new TxLab(); lab.current.onUpdate = bump }
-  useEffect(() => { reset(si) }, [si])
-  useEffect(() => { for (const b of [logBox.current, plainBox.current]) if (b) b.scrollTop = b.scrollHeight }, [lab.current.log.length])
 
-  const L = lab.current
-  const step = () => {
-    if (pc >= script.steps.length) return
-    const [tx, s] = script.steps[pc]
-    const stmt = s === 'BEGIN' ? `BEGIN ISOLATION LEVEL ${L.tx[tx].level}` : s
-    L.run(tx, stmt)
-    setPc(pc + 1)
+  useEffect(() => { reset(si) }, [si])
+
+  // Poll while a transaction is blocked on a live Postgres row lock so resume/deadlock updates appear automatically
+  const anyLiveWaiting = IS_LIVE && !!liveState && (liveState.tx.T1.status === 'waiting' || liveState.tx.T2.status === 'waiting')
+  useEffect(() => {
+    if (!anyLiveWaiting || !liveIdRef.current) return
+    const id = liveIdRef.current
+    const timer = setInterval(async () => {
+      try {
+        const st = await live.concurrency.getLab(id)
+        setLiveState(st)
+      } catch { /* ignore transient poll failure */ }
+    }, 350)
+    return () => clearInterval(timer)
+  }, [anyLiveWaiting])
+
+  const logList: StepOut[] = IS_LIVE ? ((liveState?.log as StepOut[]) ?? []) : lab.current.log
+  useEffect(() => { for (const b of [logBox.current, plainBox.current]) if (b) b.scrollTop = b.scrollHeight }, [logList.length])
+
+  const levelOf = (tx: 'T1' | 'T2'): Level => {
+    if (!IS_LIVE) return lab.current.tx[tx].level
+    const side = liveState?.tx[tx]
+    return side && (side.status === 'active' || side.status === 'waiting') ? side.level : liveLevels[tx]
   }
+
+  const setLevel = (tx: 'T1' | 'T2', lv: Level) => {
+    if (IS_LIVE) { setLiveLevels(prev => ({ ...prev, [tx]: lv })); return }
+    lab.current.setLevel(tx, lv)
+    bump()
+  }
+
+  const execOne = async (tx: 'T1' | 'T2', rawStmt: string) => {
+    const stmt = rawStmt === 'BEGIN' ? `BEGIN ISOLATION LEVEL ${levelOf(tx)}` : rawStmt
+    if (!IS_LIVE) {
+      lab.current.run(tx, stmt)
+      bump()
+      return
+    }
+    const id = liveIdRef.current
+    if (!id) return
+    const otherTx = tx === 'T1' ? 'T2' : 'T1'
+    const otherWasWaiting = liveState?.tx[otherTx]?.status === 'waiting'
+    setBusy(true)
+    try {
+      const res = await live.concurrency.runLab(id, tx, stmt)
+      setLiveState(res.state)
+      if (otherWasWaiting) {
+        await new Promise(r => setTimeout(r, 120))
+        const fresh = await live.concurrency.getLab(id)
+        setLiveState(fresh)
+      }
+    } catch (e: any) {
+      setLiveErr(e?.message || 'Failed to run statement')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const step = async () => {
+    if (pc >= script.steps.length || busy) return
+    const [tx, s] = script.steps[pc]
+    setPc(pc + 1)
+    await execOne(tx, s)
+  }
+
   const play = async () => {
     setPlaying(true)
-    for (let i = pc; i < script.steps.length; i++) {
-      const [tx, s] = script.steps[i]
-      L.run(tx, s === 'BEGIN' ? `BEGIN ISOLATION LEVEL ${L.tx[tx].level}` : s)
-      setPc(i + 1)
-      await new Promise(r => setTimeout(r, 900))
+    try {
+      for (let i = pc; i < script.steps.length; i++) {
+        const [tx, s] = script.steps[i]
+        setPc(i + 1)
+        await execOne(tx, s)
+        await new Promise(r => setTimeout(r, IS_LIVE ? 650 : 900))
+      }
+    } finally {
+      setPlaying(false)
     }
-    setPlaying(false)
   }
+
+  const locksMap = useMemo(() => {
+    if (!IS_LIVE) return lab.current.locks
+    const m = new Map<string, 'T1' | 'T2'>()
+    for (const l of liveState?.locks ?? []) {
+      if (l.tx) m.set(`${l.table}:${l.key}`, l.tx)
+    }
+    return m
+  }, [IS_LIVE, liveState, lab.current.locks.size, logList.length, pc])
 
   const hl = useMemo(() => {
     const h: Record<string, { kind: any; by?: string }> = {}
-    const last = L.log.at(-1)
+    const last = logList.at(-1)
     last?.touched?.forEach(t => t.keys.forEach(k => (h[hlKey(t.table, k)] = { kind: t.kind === 'lock' ? 'lock' : t.kind, by: last.tx })))
-    for (const [k, holder] of L.locks) { const [t, id] = k.split(':'); h[hlKey(t, isNaN(+id) ? id : +id)] = { kind: 'lock', by: holder } }
+    for (const [k, holder] of locksMap) { const [t, id] = k.split(':'); h[hlKey(t, isNaN(+id) ? id : +id)] = { kind: 'lock', by: holder } }
     return h
-  }, [L.log.length, L.locks.size, pc])
+  }, [logList, locksMap, pc])
 
-  const tables: TableData[] = ['accounts', 'products', 'doctors', 'customers'].map(n => {
-    const tb = L.table(n)
-    return { name: n, columns: tb.cols.map((c, i) => ({ name: c, type: '', pk: i === 0 })), rows: L.committedRows(n), indexes: [] }
-  })
-  const focus = [tables.find(t => t.name === script.table)!, ...tables.filter(t => t.name !== script.table)]
-  const waitEdge = (['T1', 'T2'] as const).map(n => L.tx[n]).find(t => t.status === 'waiting')
+  const tables: TableData[] = useMemo(() => {
+    if (IS_LIVE) {
+      const byName = Object.fromEntries((liveState?.tables ?? []).map(t => [t.name, t]))
+      return TABLE_NAMES.filter(n => byName[n]).map(n => {
+        const tb = byName[n]
+        return { name: n, columns: tb.columns.map((c, i) => ({ name: c, type: '', pk: c === tb.pk || i === 0 })), rows: tb.rows, indexes: [] }
+      })
+    }
+    return TABLE_NAMES.map(n => {
+      const tb = lab.current.table(n)
+      return { name: n, columns: tb.cols.map((c, i) => ({ name: c, type: '', pk: i === 0 })), rows: lab.current.committedRows(n), indexes: [] }
+    })
+  }, [IS_LIVE, liveState, logList.length, pc])
+
+  const focus = tables.length
+    ? [tables.find(t => t.name === script.table) ?? tables[0], ...tables.filter(t => t.name !== (tables.find(x => x.name === script.table) ?? tables[0]).name)]
+    : []
+
+  const txView = (n: 'T1' | 'T2') => {
+    if (!IS_LIVE) return lab.current.tx[n]
+    const s = liveState?.tx[n]
+    return {
+      name: n,
+      status: s?.status ?? 'idle',
+      xid: s?.xid ?? null,
+      level: levelOf(n),
+      waitingOn: s?.waitingOn ?? null,
+    }
+  }
+  const waitEdge = (['T1', 'T2'] as const).map(txView).find(t => t.status === 'waiting')
+
+  if (IS_LIVE && liveErr && !liveState) {
+    return (
+      <Panel>
+        <div className="coming">
+          <span className="dot" style={{ width: 14, height: 14, background: 'var(--coral)' }} />
+          <span className="kicker">live backend · concurrency lab</span>
+          <h2>PostgreSQL isn't available</h2>
+          <p>{liveErr}</p>
+          <pre className="plan code" style={{ textAlign: 'left', userSelect: 'all' }}>docker compose --profile core up -d --wait postgres</pre>
+          <button onClick={() => initLiveLab(si)} disabled={busy}><Icon n="refresh" />{busy ? 'Connecting…' : 'Check again'}</button>
+        </div>
+      </Panel>
+    )
+  }
 
   return (
     <div className="stack">
       <Panel kicker="scenario" title="Pick a race, then step through it"
-        right={<div className="row"><button onClick={() => reset()} disabled={playing}><Icon n="restart_alt" />Reset</button><button onClick={step} disabled={playing || pc >= script.steps.length}><Icon n="skip_next" />Next step</button><button className="primary" onClick={play} disabled={playing || pc >= script.steps.length}><Icon n="play_arrow" />Play</button></div>}>
+        right={<div className="row"><button onClick={() => reset()} disabled={playing || busy}><Icon n="restart_alt" />Reset</button><button onClick={step} disabled={playing || busy || pc >= script.steps.length}><Icon n="skip_next" />Next step</button><button className="primary" onClick={play} disabled={playing || busy || pc >= script.steps.length}><Icon n="play_arrow" />Play</button></div>}>
         <div className="row" style={{ marginBottom: 10 }}>
-          {SCRIPTS.map((s, i) => <button key={s.name} className={'chip' + (i === si ? ' on' : '')} onClick={() => !playing && setSi(i)}>{s.name}</button>)}
+          {SCRIPTS.map((s, i) => <button key={s.name} className={'chip' + (i === si ? ' on' : '')} onClick={() => !playing && !busy && setSi(i)}>{s.name}</button>)}
         </div>
         <div className="note">{script.lesson}</div>
+        {liveErr && <div className="errbox" style={{ marginTop: 10 }}><Icon n="error" /><span>{liveErr}</span></div>}
       </Panel>
 
       <div className="lab2">
         {(['T1', 'T2'] as const).map(n => {
-          const t = L.tx[n]
+          const t = txView(n)
           const mine = script.steps.map((s, i) => ({ s, i })).filter(x => x.s[0] === n)
           return (
             <div className="lane" key={n}>
@@ -122,7 +278,7 @@ export function Concurrency() {
                 <b className="mono">{n}</b>
                 <span className={'stpill st-' + t.status}>{t.status}{t.xid ? ` · xid ${t.xid}` : ''}</span>
                 <span className="grow" />
-                <select value={t.level} onChange={e => { L.setLevel(n, e.target.value as Level); bump() }} disabled={t.status === 'active' || t.status === 'waiting'} aria-label={`${n} isolation level`}>
+                <select value={t.level} onChange={e => setLevel(n, e.target.value as Level)} disabled={t.status === 'active' || t.status === 'waiting'} aria-label={`${n} isolation level`}>
                   {LEVELS.map(l => <option key={l}>{l}</option>)}
                 </select>
               </div>
@@ -134,12 +290,12 @@ export function Concurrency() {
                   </li>
                 ))}
               </ul>
-              {t.status === 'waiting' && <div className="pb" style={{ paddingTop: 0 }}><div className="note" style={{ borderColor: 'var(--gold)' }}><b>Blocked</b> on a row lock held by {t.waitingOn}. Runs as soon as {t.waitingOn} commits or rolls back.</div></div>}
+              {t.status === 'waiting' && <div className="pb" style={{ paddingTop: 0 }}><div className="note" style={{ borderColor: 'var(--gold)' }}><b>Blocked</b> on a row lock held by {t.waitingOn || (n === 'T1' ? 'T2' : 'T1')}. Runs as soon as {t.waitingOn || (n === 'T1' ? 'T2' : 'T1')} commits or rolls back.</div></div>}
               <div className="editor-wrap">
-                <QueryEditor path={`lab-${n}`} lang="sql" height={64} value={free[n]} onChange={v => setFree(f => ({ ...f, [n]: v }))} onRun={q => { L.run(n, q); bump() }} />
+                <QueryEditor path={`lab-${n}`} lang="sql" height={64} value={free[n]} onChange={v => setFree(f => ({ ...f, [n]: v }))} onRun={q => { if (q.trim() && !busy) execOne(n, q) }} />
               </div>
               <div className="edbar">
-                <button onClick={() => { if (free[n].trim()) L.run(n, free[n]) }}><Icon n="play_arrow" />Run in {n}</button>
+                <button disabled={busy || playing} onClick={() => { if (free[n].trim()) execOne(n, free[n]) }}><Icon n="play_arrow" />Run in {n}</button>
                 <span className="faint" style={{ fontSize: 12 }}>Your own statement, inside {n}'s transaction</span>
               </div>
             </div>
@@ -148,14 +304,14 @@ export function Concurrency() {
       </div>
 
       <div className="lab2">
-        <Panel kicker="data" title="Committed rows and live locks" right={<Sim>engine simulated</Sim>}>
+        <Panel kicker="data" title="Committed rows and live locks" right={IS_LIVE ? <span className="tpill mono" style={{ color: 'var(--mint)' }}>PostgreSQL live</span> : <Sim>engine simulated</Sim>}>
           <Tables tables={focus} hl={hl} compact />
         </Panel>
         <div className="stack">
           <Panel kicker="locks" title="Who waits for whom">
             <svg viewBox="0 0 360 110" width="100%" style={{ maxWidth: 380, maxHeight: 120, display: 'block', margin: '0 auto' }} role="img" aria-label="Lock wait graph">
               {(['T1', 'T2'] as const).map((n, i) => {
-                const t = L.tx[n], x = 70 + i * 220
+                const t = txView(n), x = 70 + i * 220
                 const c = t.status === 'waiting' ? 'var(--gold)' : t.status === 'aborted' ? 'var(--coral)' : t.status === 'committed' ? 'var(--mint)' : 'var(--lilac)'
                 return <g key={n}><circle cx={x} cy={55} r={30} fill="var(--panel2)" stroke={c} strokeWidth={2} /><text x={x} y={55} textAnchor="middle" dominantBaseline="central" style={{ fill: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 14 }}>{n}</text></g>
               })}
@@ -165,18 +321,18 @@ export function Concurrency() {
               })()}
               <defs><marker id="wa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--gold)" /></marker></defs>
             </svg>
-            <div className="faint mono" style={{ fontSize: 11.5 }}>{L.locks.size ? [...L.locks].map(([k, h]) => `${h} holds ${k}`).join(' · ') : 'No row locks held'}</div>
+            <div className="faint mono" style={{ fontSize: 11.5 }}>{locksMap.size ? [...locksMap].map(([k, h]) => `${h} holds ${k}`).join(' · ') : 'No row locks held'}</div>
           </Panel>
           <Panel kicker="explained" title="In plain words" right={<Icon n="record_voice_over" style={{ color: 'var(--lilac)' }} />}>
             <div ref={plainBox} style={{ maxHeight: 360, overflow: 'auto' }}>
-              <PlainList items={L.log.map(plainTx)} empty="Press Next step and each statement is explained here in everyday language." />
-              {pc >= script.steps.length && L.log.length > 0 && <div className="inshort" style={{ marginTop: 10, marginBottom: 0 }}><div className="kicker" style={{ marginBottom: 4 }}>What this shows</div>{script.lesson}</div>}
+              <PlainList items={logList.map(plainTx)} empty="Press Next step and each statement is explained here in everyday language." />
+              {pc >= script.steps.length && logList.length > 0 && <div className="inshort" style={{ marginTop: 10, marginBottom: 0 }}><div className="kicker" style={{ marginBottom: 4 }}>What this shows</div>{script.lesson}</div>}
             </div>
           </Panel>
           <Panel kicker="timeline" title="Statement log">
             <div className="stack" ref={logBox} style={{ gap: 6, maxHeight: 330, overflow: 'auto' }}>
-              {L.log.length === 0 && <div className="empty">Press Next step or Play.</div>}
-              {L.log.map((l: StepOut, i) => (
+              {logList.length === 0 && <div className="empty">Press Next step or Play.</div>}
+              {logList.map((l: StepOut, i) => (
                 <div key={i} className={'logl ' + l.status}>
                   <b style={{ color: l.tx === 'T1' ? 'var(--lilac)' : 'var(--sky)' }}>{l.tx}</b>
                   <div><div>{l.stmt}</div><div className={l.status === 'error' ? '' : 'muted'} style={{ color: l.status === 'error' ? 'var(--coral)' : l.status === 'waiting' ? 'var(--gold)' : l.status === 'resumed' ? 'var(--mint)' : undefined }}>→ {l.message}</div></div>

@@ -1,5 +1,6 @@
 import { useStore } from '../store'
 import { fmtMs } from '../data/mock/timing'
+import { IS_LIVE } from '../data/api'
 import { Icon, Metric, Panel, ResultTable, Sim } from '../ui'
 
 export function ExecPanel() {
@@ -31,7 +32,7 @@ export function ExecPanel() {
         </ol>
         {error && <div className="errbox" style={{ marginTop: 10 }}><Icon n="error" /><span>{error}</span></div>}
         {metrics?.note && !error && <div className="note" style={{ marginTop: 10 }}>{metrics.note}</div>}
-        {steps.length > 0 && <div className="row" style={{ marginTop: 10 }}><Sim>timings simulated</Sim><span className="faint" style={{ fontSize: 11.5 }}>The real app reads them from EXPLAIN ANALYZE, explain(), PROFILE and SLOWLOG.</span></div>}
+        {steps.length > 0 && !IS_LIVE && <div className="row" style={{ marginTop: 10 }}><Sim>timings simulated</Sim><span className="faint" style={{ fontSize: 11.5 }}>The real app reads them from EXPLAIN ANALYZE, explain(), PROFILE and SLOWLOG.</span></div>}
       </Panel>
       {result && (
         <Panel title="Result" kicker={`${result.rows.length} row${result.rows.length === 1 ? '' : 's'}`} pad>

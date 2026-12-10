@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { IS_LIVE } from '../data/api'
+import { API_URL, OfflineError, live } from '../data/live'
 import { TxLab, type Level, type StepOut } from '../data/mock/txlab'
 import { Icon, Panel, Sim } from '../ui'
 import { PlainList } from '../exec/PlainWords'
@@ -36,7 +38,12 @@ const ANOMALIES: Anomaly[] = [
   },
 ]
 
-async function runCase(level: Level, a: Anomaly) {
+async function runCase(level: Level, a: Anomaly): Promise<{ allowed: boolean; log: StepOut[] }> {
+  if (IS_LIVE) {
+    const res = await live.concurrency.isolationMatrix({ level, anomaly: a.name })
+    const cell = res.cells[0]
+    return { allowed: !!cell?.allowed, log: (cell?.log as StepOut[]) ?? [] }
+  }
   const L = new TxLab()
   for (const [tx, s] of a.steps) {
     L.run(tx, s === 'BEGIN' ? `BEGIN ISOLATION LEVEL ${level}` : s)
@@ -49,25 +56,55 @@ export function Isolation() {
   const [cells, setCells] = useState<Record<string, { allowed: boolean; log: StepOut[] } | 'running'>>({})
   const [sel, setSel] = useState<[number, number] | null>(null)
   const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const formatErr = (e: any) =>
+    e instanceof OfflineError
+      ? `${e.message} Start the backend with: cd backend && uv run uvicorn app.main:app --port ${new URL(API_URL).port || 8000}`
+      : (e?.message || 'Failed to run isolation test.')
+
   const runAll = async () => {
-    setBusy(true); setCells({})
-    for (let i = 0; i < LEVELS.length; i++) for (let j = 0; j < ANOMALIES.length; j++) {
-      setCells(c => ({ ...c, [`${i}${j}`]: 'running' }))
-      await new Promise(r => setTimeout(r, 180))
-      const r = await runCase(LEVELS[i], ANOMALIES[j])
-      setCells(c => ({ ...c, [`${i}${j}`]: r }))
+    setBusy(true); setErr(null); setCells({})
+    try {
+      for (let i = 0; i < LEVELS.length; i++) for (let j = 0; j < ANOMALIES.length; j++) {
+        setCells(c => ({ ...c, [`${i}${j}`]: 'running' }))
+        if (!IS_LIVE) await new Promise(r => setTimeout(r, 180))
+        const r = await runCase(LEVELS[i], ANOMALIES[j])
+        setCells(c => ({ ...c, [`${i}${j}`]: r }))
+      }
+    } catch (e: any) {
+      setErr(formatErr(e))
+      setCells(c => {
+        const cleaned = { ...c }
+        for (const k of Object.keys(cleaned)) if (cleaned[k] === 'running') delete cleaned[k]
+        return cleaned
+      })
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }
+
   const pick = async (i: number, j: number) => {
     setSel([i, j])
-    if (!cells[`${i}${j}`] || cells[`${i}${j}`] === 'running') { const r = await runCase(LEVELS[i], ANOMALIES[j]); setCells(c => ({ ...c, [`${i}${j}`]: r })) }
+    if (!cells[`${i}${j}`] || cells[`${i}${j}`] === 'running') {
+      setErr(null)
+      setCells(c => ({ ...c, [`${i}${j}`]: 'running' }))
+      try {
+        const r = await runCase(LEVELS[i], ANOMALIES[j])
+        setCells(c => ({ ...c, [`${i}${j}`]: r }))
+      } catch (e: any) {
+        setErr(formatErr(e))
+        setCells(c => { const next = { ...c }; delete next[`${i}${j}`]; return next })
+      }
+    }
   }
+
   const cur = sel && cells[`${sel[0]}${sel[1]}`]
   return (
     <div className="stack">
-      <Panel kicker="experiment" title="Which anomalies does each isolation level allow?" right={<div className="row"><Sim>engine simulated</Sim><button className="primary" onClick={runAll} disabled={busy}><Icon n="play_arrow" />Run all 15 races</button></div>}>
-        <p className="muted" style={{ margin: '0 0 10px' }}>Every cell runs a real two-transaction script through the lab engine at that level and checks what happened. Click a cell to read its timeline.</p>
+      <Panel kicker="experiment" title="Which anomalies does each isolation level allow?" right={<div className="row">{IS_LIVE ? <span className="tpill mono" style={{ color: 'var(--mint)' }}>PostgreSQL live</span> : <Sim>engine simulated</Sim>}<button className="primary" onClick={runAll} disabled={busy}><Icon n="play_arrow" />Run all 15 races</button></div>}>
+        <p className="muted" style={{ margin: '0 0 10px' }}>Every cell runs a real two-transaction script through {IS_LIVE ? 'two live PostgreSQL connections' : 'the lab engine'} at that level and checks what happened. Click a cell to read its timeline.</p>
+        {err && <div className="errbox" style={{ marginBottom: 10 }}><Icon n="error" /><span>{err}</span></div>}
         <div style={{ overflowX: 'auto' }}>
           <table className="matrix">
             <thead><tr><th className="lv">Level</th>{ANOMALIES.map(a => <th key={a.name} title={a.what}>{a.name}</th>)}</tr></thead>

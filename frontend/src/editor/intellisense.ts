@@ -1,14 +1,11 @@
 // Schema-aware completion, hover and signature help for the four query languages.
-// Everything reads the live engine state, so new tables, fields, keys and labels
-// show up as soon as they exist.
+// Everything reads the current data snapshot in the store (schema.ts), so new tables,
+// fields, keys and labels show up as soon as a run returns them, in mock and live mode.
 import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api'
-import { engines, pg } from '../data/engines'
-import type { MongoEngine } from '../data/mock/mongo'
 import { MONGO_METHODS, MONGO_OPS, fieldPaths } from '../data/mock/mongo'
-import type { RedisEngine } from '../data/mock/redis'
 import { REDIS_CMDS } from '../data/mock/redis'
-import type { NeoEngine } from '../data/mock/neo'
 import { NOT_ALIAS, aliasMap } from '../data/mock/sqlutil'
+import { graph, mongoColls, redisKeys, sqlTables } from './schema'
 
 const SQL_KW = ['SELECT', 'FROM', 'WHERE', 'JOIN', 'LEFT JOIN', 'INNER JOIN', 'ON', 'GROUP BY', 'ORDER BY', 'HAVING', 'LIMIT', 'DISTINCT', 'AS', 'AND', 'OR', 'NOT', 'IN', 'IS NULL', 'IS NOT NULL', 'LIKE', 'ASC', 'DESC', 'INSERT INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE FROM', 'CREATE TABLE', 'CREATE INDEX', 'DROP INDEX', 'DROP TABLE', 'BEGIN', 'COMMIT', 'ROLLBACK', 'EXPLAIN', 'FOR UPDATE']
 const SQL_FN: Record<string, [string, string]> = {
@@ -50,8 +47,8 @@ export function registerIntellisense(monaco: typeof Monaco) {
       const range = wordRange(model, pos)
       const t = before(model, pos)
       const full = model.getValue()
-      const A = aliasMap(full, pg.has)
-      const meta = pg.meta
+      const meta = sqlTables()
+      const A = aliasMap(full, t => !!meta[t])
       const tables = Object.keys(meta)
       const colItem = (tb: string, c: any, prefix = '') => ({
         label: prefix + c.name, kind: K.Field, range, insertText: prefix + c.name,
@@ -65,7 +62,7 @@ export function registerIntellisense(monaco: typeof Monaco) {
       }
       const tail = t.replace(/\w*$/, '').trimEnd()
       if (/CREATE\s+(UNIQUE\s+)?INDEX\s+\w*\s*ON$/i.test(tail) || /\b(FROM|JOIN|INTO|UPDATE|TABLE)$/i.test(tail)) {
-        return { suggestions: tables.map(n => ({ label: n, kind: K.Class, range, insertText: n, detail: `table · ${pg.rows(n).length} rows · ${meta[n].columns.length} columns`, documentation: meta[n].columns.map(c => `${c.name} ${c.type}`).join('\n') })) }
+        return { suggestions: tables.map(n => ({ label: n, kind: K.Class, range, insertText: n, detail: `table · ${meta[n].rows} rows · ${meta[n].columns.length} columns`, documentation: meta[n].columns.map(c => `${c.name} ${c.type}`).join('\n') })) }
       }
       const idxCol = tail.match(/ON\s+(\w+)\s*\($/i) || t.match(/ON\s+(\w+)\s*\(\s*\w*$/i)
       if (idxCol && meta[idxCol[1]]) return { suggestions: meta[idxCol[1]].columns.map(c => colItem(idxCol[1], c)) }
@@ -104,8 +101,8 @@ export function registerIntellisense(monaco: typeof Monaco) {
       if (!w) return null
       const line = model.getLineContent(pos.lineNumber)
       const range = new monaco.Range(pos.lineNumber, w.startColumn, pos.lineNumber, w.endColumn)
-      const meta = pg.meta
-      const A = aliasMap(model.getValue(), pg.has)
+      const meta = sqlTables()
+      const A = aliasMap(model.getValue(), t => !!meta[t])
       const q = line.slice(0, w.startColumn - 1).match(/([A-Za-z_]\w*)\.$/)
       if (q && A[q[1]]) {
         const tb = A[q[1]], c = meta[tb].columns.find(c => c.name === w.word)
@@ -116,7 +113,7 @@ export function registerIntellisense(monaco: typeof Monaco) {
       }
       if (meta[w.word]) {
         const m = meta[w.word]
-        return { range, contents: [{ value: `**table ${w.word}** · ${pg.rows(w.word).length} rows` }, { value: '```\n' + m.columns.map(c => `${c.name.padEnd(11)} ${c.type}${c.pk ? '  PK' : ''}${c.fk ? '  → ' + c.fk : ''}`).join('\n') + '\n```' }, { value: 'Indexes: ' + m.indexes.map(i => `\`${i.name}\``).join(', ') }] }
+        return { range, contents: [{ value: `**table ${w.word}** · ${m.rows} rows` }, { value: '```\n' + m.columns.map(c => `${c.name.padEnd(11)} ${c.type}${c.pk ? '  PK' : ''}${c.fk ? '  → ' + c.fk : ''}`).join('\n') + '\n```' }, { value: 'Indexes: ' + m.indexes.map(i => `\`${i.name}\``).join(', ') }] }
       }
       if (A[w.word] && A[w.word] !== w.word) return { range, contents: [{ value: `alias for table **${A[w.word]}**` }] }
       const up = w.word.toUpperCase()
@@ -138,13 +135,12 @@ export function registerIntellisense(monaco: typeof Monaco) {
   })
 
   /* ---------------- MongoDB ---------------- */
-  const mongo = () => engines.mongo as MongoEngine
   monaco.languages.registerCompletionItemProvider('mongo', {
     triggerCharacters: ['.', '$', '"', '{', ' '],
     provideCompletionItems(model, pos) {
       const range = wordRange(model, pos)
       const t = before(model, pos)
-      const colls = mongo().colls
+      const colls = mongoColls()
       if (/(^|[^\w.])db\.\w*$/.test(t)) return { suggestions: Object.entries(colls).map(([n, c]) => ({ label: n, kind: K.Class, range, insertText: n, detail: `collection · ${c.docs.length} documents`, documentation: 'Indexes: ' + c.indexes.join(', ') })) }
       if (/db\.\w+\.\w*$/.test(t)) return {
         suggestions: Object.entries(MONGO_METHODS).map(([m, sig]) => ({
@@ -169,7 +165,7 @@ export function registerIntellisense(monaco: typeof Monaco) {
       if (!w) return null
       const range = new monaco.Range(pos.lineNumber, w.startColumn, pos.lineNumber, w.endColumn)
       if (MONGO_METHODS[w.word]) return { range, contents: [{ value: '`' + MONGO_METHODS[w.word] + '`' }] }
-      const c = mongo().colls[w.word]
+      const c = mongoColls()[w.word]
       if (c) return { range, contents: [{ value: `**collection ${w.word}** · ${c.docs.length} documents` }, { value: 'Fields: ' + fieldPaths(c.docs).map(f => `\`${f}\``).join(', ') }, { value: 'Indexes: ' + c.indexes.map(i => `\`${i}_1\``).join(', ') }] }
       return null
     },
@@ -190,7 +186,6 @@ export function registerIntellisense(monaco: typeof Monaco) {
     ['redis.status_reply', "redis.status_reply('${1:OK}')", 'Return a status reply'],
     ['redis.error_reply', "redis.error_reply('${1:message}')", 'Return an error reply'],
   ]
-  const redis = () => engines.redis as RedisEngine
   monaco.languages.registerCompletionItemProvider('redis', {
     triggerCharacters: [' '],
     provideCompletionItems(model, pos) {
@@ -200,7 +195,7 @@ export function registerIntellisense(monaco: typeof Monaco) {
       const line = model.getLineContent(pos.lineNumber).slice(0, pos.column - 1)
       const toks = line.trimStart().split(/\s+/)
       if (toks.length <= 1) return { suggestions: Object.entries(REDIS_CMDS).map(([c, [sig, doc, , kind]]) => ({ label: c, kind: K.Function, range, insertText: c + ' ', detail: sig, documentation: `${doc}${kind === 'write' ? ' (write)' : ''}`, command: { id: 'editor.action.triggerSuggest', title: '' } })) }
-      if (toks.length === 2) return { suggestions: redis().keys.map(k => ({ label: k.key, kind: K.Value, range, insertText: k.key + ' ', detail: `${k.type}${k.ttl != null ? ` · ttl ${k.ttl}s` : ''}` })) }
+      if (toks.length === 2) return { suggestions: redisKeys().map(k => ({ label: k.key, kind: K.Value, range, insertText: k.key + ' ', detail: `${k.type}${k.ttl != null ? ` · ttl ${k.ttl}s` : ''}` })) }
       const cmd = REDIS_CMDS[toks[0].toUpperCase()]
       return { suggestions: cmd ? [{ label: cmd[0], kind: K.Text, range, insertText: '', detail: 'usage' }] : [] }
     },
@@ -217,14 +212,13 @@ export function registerIntellisense(monaco: typeof Monaco) {
   })
 
   /* ---------------- Cypher ---------------- */
-  const neo = () => engines.neo as NeoEngine
   const CY_KW = ['MATCH', 'WHERE', 'RETURN', 'CREATE', 'SET', 'DELETE', 'DETACH DELETE', 'DISTINCT', 'LIMIT', 'AS', 'AND', 'count(*)']
   monaco.languages.registerCompletionItemProvider('cypher', {
     triggerCharacters: [':', '.', '{', '(', '['],
     provideCompletionItems(model, pos) {
       const range = wordRange(model, pos)
       const t = before(model, pos)
-      const g = neo()
+      const g = graph()
       if (/\(\s*\w*\s*:\s*\w*$/.test(t)) return { suggestions: g.labels().map(l => ({ label: l, kind: K.Class, range, insertText: l, detail: `label · ${g.g.nodes.filter(n => n.label === l).length} nodes` })) }
       if (/\[\s*\w*\s*:\s*\w*$/.test(t)) return { suggestions: g.relTypes().map(r => ({ label: r, kind: K.Interface, range, insertText: r, detail: `relationship · ${g.g.edges.filter(e => e.type === r).length}` })) }
       if (/\w\.\w*$/.test(t) || /\{\s*(\w+\s*:\s*[^,}]+,\s*)*\w*$/.test(t)) return { suggestions: g.propKeys().map(p => ({ label: p, kind: K.Field, range, insertText: p, detail: 'property' })) }
@@ -242,7 +236,7 @@ export function registerIntellisense(monaco: typeof Monaco) {
       const w = model.getWordAtPosition(pos)
       if (!w) return null
       const range = new monaco.Range(pos.lineNumber, w.startColumn, pos.lineNumber, w.endColumn)
-      const g = neo()
+      const g = graph()
       if (g.labels().includes(w.word)) return { range, contents: [{ value: `**:${w.word}** · ${g.g.nodes.filter(n => n.label === w.word).length} nodes` }, { value: 'Properties: ' + [...new Set(g.g.nodes.filter(n => n.label === w.word).flatMap(n => Object.keys(n.props)))].map(p => `\`${p}\``).join(', ') }] }
       if (g.relTypes().includes(w.word)) return { range, contents: [{ value: `**[:${w.word}]** · ${g.g.edges.filter(e => e.type === w.word).length} relationships` }] }
       return null

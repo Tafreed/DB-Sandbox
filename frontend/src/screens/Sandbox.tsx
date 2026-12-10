@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { ENGINES, engines, info } from '../data/engines'
-import { api } from '../data/api'
+import { ENGINES, info } from '../data/engines'
+import { DOCKER_SERVICE, IS_LIVE, LANG, api, type Health } from '../data/api'
+import { API_URL } from '../data/live'
 import { DataView } from '../views/DataView'
 import { ExecPanel } from '../exec/ExecPanel'
 import { PlainWords } from '../exec/PlainWords'
@@ -41,9 +42,9 @@ export function EnginePicker() {
 }
 
 export function SandboxTop() {
-  const { engine, dataset, reset, running } = useStore()
+  const { engine, dataset, reset, running, health } = useStore()
   const ds = dataset[engine]
-  if (!engines[engine]) return <EnginePicker />
+  if (!LANG[engine] || health[engine] !== 'ok') return <EnginePicker />
   return (
     <div className="row">
       <EnginePicker />
@@ -57,11 +58,15 @@ export function SandboxTop() {
 }
 
 export function Sandbox() {
-  const { engine, views, queries, setQuery, run, running, history, dataset } = useStore()
-  const eng = engines[engine]
+  const { engine, views, queries, setQuery, run, running, history, dataset, presets: allPresets, health } = useStore()
+  const lang = LANG[engine]
   const meta = info(engine)
-  if (!eng) return <ComingSoon id={engine} />
-  const q = queries[engine] ?? eng.presets[0].query
+  const validate = useCallback((t: string, signal?: AbortSignal) => api.validate(engine, t, signal), [engine])
+  if (!lang) return <ComingSoon id={engine} />
+  const h = health[engine] ?? 'loading'
+  if (h !== 'ok') return <EngineDown id={engine} health={h} />
+  const presets = allPresets[engine] ?? []
+  const q = queries[engine] ?? presets[0]?.query ?? ''
   const doRun = (text: string, explain = false) => run(text, { explainOnly: explain })
   return (
     <div className="sandbox">
@@ -69,11 +74,11 @@ export function Sandbox() {
         <Panel kicker={meta.type} title={`${meta.engine} · ${dataset[engine] === 'empty' ? 'empty sandbox' : 'shop'}`} right={<Legend />}>
           <DataView data={views[engine]} />
         </Panel>
-        <Panel kicker="query" title={{ sql: 'SQL', mongo: 'MongoDB shell', redis: 'Redis commands', cypher: 'Cypher' }[eng.lang]} pad={false}
+        <Panel kicker="query" title={{ sql: 'SQL', mongo: 'MongoDB shell', redis: 'Redis commands', cypher: 'Cypher' }[lang]} pad={false}
           right={<span className="faint" style={{ fontSize: 12 }}>Autocomplete with <kbd>Ctrl</kbd> <kbd>Space</kbd> · hover for docs</span>}>
           <div className="pb" style={{ paddingBottom: 10 }}>
             <div className="row">
-              {eng.presets.map(p => (
+              {presets.map(p => (
                 <button key={p.name} className="chip" disabled={running} title={p.blurb} onClick={() => { setQuery(engine, p.query); doRun(p.query) }}>
                   <Icon n="play_arrow" style={{ fontSize: 16, color: 'var(--lilac)' }} />{p.name}
                 </button>
@@ -81,11 +86,11 @@ export function Sandbox() {
             </div>
           </div>
           <div className="editor-wrap">
-            <QueryEditor key={engine} path={`sandbox-${engine}`} lang={eng.lang} value={q} onChange={v => setQuery(engine, v)} onRun={(t, ex) => !running && doRun(t, ex)} validate={t => api.validate(engine, t)} height={200} />
+            <QueryEditor key={engine} path={`sandbox-${engine}`} lang={lang} value={q} onChange={v => setQuery(engine, v)} onRun={(t, ex) => !running && doRun(t, ex)} validate={validate} height={200} />
           </div>
           <div className="edbar">
             <button className="primary" disabled={running} onClick={() => doRun(q)}><Icon n="play_arrow" />Run</button>
-            {eng.lang === 'sql' && <button disabled={running} onClick={() => doRun(q, true)}><Icon n="account_tree" />Explain only</button>}
+            {lang === 'sql' && <button disabled={running} onClick={() => doRun(q, true)}><Icon n="account_tree" />Explain only</button>}
             <span className="grow" />
             <span className="faint" style={{ fontSize: 12 }}><kbd>⌘/Ctrl</kbd> <kbd>Enter</kbd> run · select text to run part</span>
           </div>
@@ -109,6 +114,34 @@ export function Sandbox() {
         <ExecPanel />
       </div>
     </div>
+  )
+}
+
+function EngineDown({ id, health }: { id: EngineId; health: Health }) {
+  const e = info(id)
+  const { connect, healthMsg } = useStore()
+  const [busy, setBusy] = useState(false)
+  const retry = async () => { setBusy(true); try { await connect() } finally { setBusy(false) } }
+  if (health === 'loading') return <Panel><div className="coming"><span className="kicker">{e.type}</span><h2>{e.engine}</h2><p className="faint">Connecting to the backend…</p></div></Panel>
+  const cmd = health === 'offline'
+    ? `cd backend && uv run uvicorn app.main:app --port ${new URL(API_URL).port || 8000}`
+    : `docker compose --profile core up -d --wait ${DOCKER_SERVICE[id]}`
+  const why = {
+    offline: <>The API at <span className="mono">{API_URL}</span> isn't answering. Start it from the project folder:</>,
+    down: <>The backend is running, but {e.engine} doesn't answer{healthMsg[id] ? <> (<span className="mono">{healthMsg[id]}</span>)</> : null}. Start its container (Docker Desktop must be running):</>,
+    missing: <>The backend has no {e.engine} adapter yet (<span className="mono">backend/app/adapters/</span>). Once it lands, restart the API and make sure the container is up:</>,
+  }[health as 'offline' | 'down' | 'missing']
+  return (
+    <Panel>
+      <div className="coming">
+        <span className="dot" style={{ width: 14, height: 14, background: 'var(--coral)' }} />
+        <span className="kicker">live backend · {e.type}</span>
+        <h2>{e.engine} isn't available</h2>
+        <p>{why}</p>
+        <pre className="plan code" style={{ textAlign: 'left', userSelect: 'all' }}>{health === 'missing' ? `docker compose --profile core up -d --wait ${DOCKER_SERVICE[id]}` : cmd}</pre>
+        <button onClick={retry} disabled={busy}><Icon n="refresh" />{busy ? 'Checking…' : 'Check again'}</button>
+      </div>
+    </Panel>
   )
 }
 

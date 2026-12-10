@@ -1,7 +1,6 @@
 import { create } from 'zustand'
-import type { EngineData, EngineId, ExecEvent, HlKind } from './types'
-import { api } from './data/api'
-import { engines } from './data/engines'
+import type { EngineData, EngineId, ExecEvent, HlKind, Preset } from './types'
+import { IS_LIVE, SANDBOX_ENGINES, api, type Health } from './data/api'
 
 export type Screen = 'learn' | 'sandbox' | 'concurrency' | 'isolation' | 'index' | 'mvcc' | 'durability' | 'cdc' | 'challenges' | 'compare'
 export interface Step { label: string; ms: number; detail?: string; state: 'cur' | 'done' }
@@ -14,6 +13,11 @@ interface State {
   theme: 'dark' | 'light'
   dataset: Record<EngineId, 'seeded' | 'empty'>
   views: Partial<Record<EngineId, EngineData>>
+  presets: Partial<Record<EngineId, Preset[]>>
+  /** Engine availability. Always 'ok' in mock mode; from /api/engines in live mode. */
+  health: Partial<Record<EngineId, Health>>
+  /** Why an engine's data or presets failed to load in live mode. */
+  healthMsg: Partial<Record<EngineId, string>>
   hl: Record<string, { kind: HlKind; by?: string }>
   steps: Step[]
   result: { columns: string[]; rows: any[][] } | null
@@ -29,8 +33,10 @@ interface State {
   toggleTheme(): void
   setSpeed(n: number): void
   setQuery(e: EngineId, q: string): void
-  refresh(e?: EngineId): void
-  reset(e: EngineId, mode: 'seeded' | 'empty'): void
+  refresh(e?: EngineId): Promise<void>
+  reset(e: EngineId, mode: 'seeded' | 'empty'): Promise<void>
+  /** Live mode: ask the API which engines are up, then load presets and data for each. */
+  connect(): Promise<void>
   run(q: string, opts?: { explainOnly?: boolean }): Promise<void>
   replay(events: ExecEvent[], ctx?: { query?: string; engine?: EngineId }): Promise<number>
 }
@@ -45,7 +51,8 @@ export const useStore = create<State>((set, get) => ({
   engine: 'pg',
   theme: initialTheme,
   dataset: { pg: 'seeded', mongo: 'seeded', redis: 'seeded', neo: 'seeded' } as any,
-  views: { pg: api.snapshot('pg')!, mongo: api.snapshot('mongo')!, redis: api.snapshot('redis')!, neo: api.snapshot('neo')! },
+  ...api.initial(),
+  healthMsg: {},
   hl: {}, steps: [], result: null, error: null, metrics: null, running: false, speed: 1, history: [], queries: {}, runId: 0,
 
   setScreen: screen => set({ screen }),
@@ -53,12 +60,47 @@ export const useStore = create<State>((set, get) => ({
   toggleTheme: () => set(s => { const theme = s.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('dbs-theme', theme) } catch {} return { theme } }),
   setSpeed: speed => set({ speed }),
   setQuery: (e, q) => set(s => ({ queries: { ...s.queries, [e]: q } })),
-  refresh: e => { const id = e ?? get().engine; set(s => ({ views: { ...s.views, [id]: api.snapshot(id)! } })) },
-  reset: (e, mode) => {
-    const eng = engines[e] as any
-    if (!eng) return
-    mode === 'empty' ? eng.empty() : eng.reset()
-    set(s => ({ dataset: { ...s.dataset, [e]: mode }, views: { ...s.views, [e]: eng.snapshot() }, hl: {}, steps: [], result: null, error: null, metrics: null }))
+  async refresh(e) {
+    const id = e ?? get().engine
+    if (!IS_LIVE) { set(s => ({ views: { ...s.views, [id]: api.mockSnapshot(id)! } })); return }
+    if (get().health[id] !== 'ok') return
+    try {
+      const data = await api.snapshot(id)
+      if (data) set(s => ({ views: { ...s.views, [id]: data } }))
+    } catch { /* keep the last view */ }
+  },
+  async reset(e, mode) {
+    const clear = { hl: {}, steps: [], result: null, error: null, metrics: null }
+    if (!IS_LIVE) {
+      const data = api.mockReset(e, mode)
+      if (!data) return
+      set(s => ({ dataset: { ...s.dataset, [e]: mode }, views: { ...s.views, [e]: data }, ...clear }))
+      return
+    }
+    if (get().running) return
+    set({ running: true, ...clear })
+    try {
+      const data = await api.reset(e, mode)
+      set(s => ({ dataset: { ...s.dataset, [e]: mode }, views: data ? { ...s.views, [e]: data } : s.views }))
+    } catch (err: any) {
+      set({ error: `Reset failed: ${err.message}` })
+    } finally {
+      set({ running: false })
+    }
+  },
+  async connect() {
+    if (!IS_LIVE) return
+    set(s => ({ health: Object.fromEntries(SANDBOX_ENGINES.map(id => [id, 'loading'])), healthMsg: {}, views: s.views }))
+    const health = await api.health()
+    set({ health })
+    await Promise.all(SANDBOX_ENGINES.filter(id => health[id] === 'ok').map(async id => {
+      try {
+        const [presets, data] = await Promise.all([api.presets(id), api.snapshot(id)])
+        set(s => ({ presets: { ...s.presets, [id]: presets }, views: data ? { ...s.views, [id]: data } : s.views }))
+      } catch (err: any) {
+        set(s => ({ health: { ...s.health, [id]: 'down' }, healthMsg: { ...s.healthMsg, [id]: err.message } }))
+      }
+    }))
   },
 
   async run(q, opts = {}) {

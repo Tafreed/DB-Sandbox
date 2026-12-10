@@ -26,7 +26,16 @@ function tryIt(engine: EngineId, code: string) {
   s.setEngine(engine)
   s.setQuery(engine, code)
   s.setScreen('sandbox')
-  setTimeout(() => useStore.getState().run(code), 350)
+  // In live mode the engine may still be connecting; wait for it, and don't run on one that is down
+  // (the Sandbox then shows how to start it).
+  let tries = 0
+  const go = () => {
+    const st = useStore.getState()
+    const h = st.health[engine]
+    if (h === 'ok') st.run(code)
+    else if (h === 'loading' && tries++ < 40) setTimeout(go, 250)
+  }
+  setTimeout(go, 350)
 }
 
 function ExampleCard({ x, lang }: { x: Example; lang: Lang }) {

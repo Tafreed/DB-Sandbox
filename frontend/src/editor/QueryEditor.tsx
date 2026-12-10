@@ -11,7 +11,8 @@ interface Props {
   value: string
   onChange(v: string): void
   onRun?(q: string, explain: boolean): void
-  validate?(q: string): Diagnostic[]
+  /** Squiggles. May be async (live mode asks the API); stale answers are dropped. */
+  validate?(q: string, signal?: AbortSignal): Diagnostic[] | Promise<Diagnostic[]>
   height?: number | string
   readOnly?: boolean
   path?: string
@@ -25,20 +26,32 @@ export function QueryEditor({ lang, value, onChange, onRun, validate, height = 1
   runRef.current = onRun
   valRef.current = validate
 
+  const lintSeq = useRef(0)
+  const lintAbort = useRef<AbortController | null>(null)
   const lint = () => {
     const model = ed.current?.getModel()
     if (!model || !valRef.current) return
-    const d = valRef.current(model.getValue())
-    monaco.editor.setModelMarkers(model, 'dbs', d.map(x => ({
-      message: x.message, startLineNumber: x.line, endLineNumber: x.line, startColumn: x.col, endColumn: Math.max(x.endCol, x.col + 1),
-      severity: x.severity === 'error' ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
-    })))
+    const seq = ++lintSeq.current
+    lintAbort.current?.abort()
+    const ctrl = (lintAbort.current = new AbortController())
+    const version = model.getVersionId()
+    const apply = (d: Diagnostic[]) => {
+      if (seq !== lintSeq.current || model.isDisposed() || model.getVersionId() !== version) return
+      monaco.editor.setModelMarkers(model, 'dbs', d.map(x => ({
+        message: x.message, startLineNumber: x.line, endLineNumber: x.line, startColumn: x.col, endColumn: Math.max(x.endCol, x.col + 1),
+        severity: x.severity === 'error' ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
+      })))
+    }
+    const d = valRef.current(model.getValue(), ctrl.signal)
+    if (Array.isArray(d)) apply(d)
+    else d.then(apply, () => {})
   }
 
   useEffect(() => {
     const t = setTimeout(lint, 350)
     return () => clearTimeout(t)
   }, [value, validate])
+  useEffect(() => () => lintAbort.current?.abort(), [])
 
   const onMount: OnMount = editor => {
     ed.current = editor

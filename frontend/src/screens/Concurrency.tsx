@@ -5,7 +5,7 @@ import { TxLab, type Level, type StepOut } from '../data/mock/txlab'
 import { Tables } from '../views/DataView'
 import { QueryEditor } from '../editor/QueryEditor'
 import { hlKey } from '../store'
-import { Icon, Panel, Sim } from '../ui'
+import { Icon, LiveBadge, Panel, Sim, Tabs } from '../ui'
 import { PlainList } from '../exec/PlainWords'
 import { plainTx } from '../exec/narrate'
 import type { TableData } from '../types'
@@ -55,14 +55,14 @@ export function Concurrency() {
   const [, bump] = useReducer(x => x + 1, 0)
   const [pc, setPc] = useState(0)
   const [free, setFree] = useState({ T1: '', T2: '' })
+  const [showCustom, setShowCustom] = useState(false)
+  const [tab, setTab] = useState<'workspace' | 'plain' | 'log'>('workspace')
   const [playing, setPlaying] = useState(false)
   const [busy, setBusy] = useState(false)
   const [liveState, setLiveState] = useState<LiveLabState | null>(null)
   const [liveErr, setLiveErr] = useState<string | null>(null)
   const [liveLevels, setLiveLevels] = useState<{ T1: Level; T2: Level }>({ T1: SCRIPTS[0].level, T2: SCRIPTS[0].level })
   const liveIdRef = useRef<string | null>(null)
-  const logBox = useRef<HTMLDivElement>(null)
-  const plainBox = useRef<HTMLDivElement>(null)
 
   if (!lab.current) { lab.current = new TxLab(); lab.current.onUpdate = bump }
 
@@ -117,7 +117,6 @@ export function Concurrency() {
 
   useEffect(() => { reset(si) }, [si])
 
-  // Poll while a transaction is blocked on a live Postgres row lock so resume/deadlock updates appear automatically
   const anyLiveWaiting = IS_LIVE && !!liveState && (liveState.tx.T1.status === 'waiting' || liveState.tx.T2.status === 'waiting')
   useEffect(() => {
     if (!anyLiveWaiting || !liveIdRef.current) return
@@ -132,7 +131,6 @@ export function Concurrency() {
   }, [anyLiveWaiting])
 
   const logList: StepOut[] = IS_LIVE ? ((liveState?.log as StepOut[]) ?? []) : lab.current.log
-  useEffect(() => { for (const b of [logBox.current, plainBox.current]) if (b) b.scrollTop = b.scrollHeight }, [logList.length])
 
   const levelOf = (tx: 'T1' | 'T2'): Level => {
     if (!IS_LIVE) return lab.current.tx[tx].level
@@ -241,6 +239,7 @@ export function Concurrency() {
     }
   }
   const waitEdge = (['T1', 'T2'] as const).map(txView).find(t => t.status === 'waiting')
+  const latestPlain = logList.length ? plainTx(logList[logList.length - 1]) : null
 
   if (IS_LIVE && liveErr && !liveState) {
     return (
@@ -259,89 +258,150 @@ export function Concurrency() {
 
   return (
     <div className="stack">
-      <Panel kicker="scenario" title="Pick a race, then step through it"
-        right={<div className="row"><button onClick={() => reset()} disabled={playing || busy}><Icon n="restart_alt" />Reset</button><button onClick={step} disabled={playing || busy || pc >= script.steps.length}><Icon n="skip_next" />Next step</button><button className="primary" onClick={play} disabled={playing || busy || pc >= script.steps.length}><Icon n="play_arrow" />Play</button></div>}>
-        <div className="row" style={{ marginBottom: 10 }}>
+      <Panel
+        kicker="scenario"
+        title="Pick a race, then step through it"
+        right={
+          <div className="row">
+            {IS_LIVE ? <LiveBadge /> : <Sim>engine simulated</Sim>}
+            <span className="tpill mono">step {Math.min(pc, script.steps.length)} / {script.steps.length}</span>
+            <button onClick={() => reset()} disabled={playing || busy}><Icon n="restart_alt" />Reset</button>
+            <button onClick={step} disabled={playing || busy || pc >= script.steps.length}><Icon n="skip_next" />Next step</button>
+            <button className="primary" onClick={play} disabled={playing || busy || pc >= script.steps.length}><Icon n="play_arrow" />Play</button>
+          </div>
+        }
+      >
+        <div className="row" style={{ marginBottom: 12 }}>
           {SCRIPTS.map((s, i) => <button key={s.name} className={'chip' + (i === si ? ' on' : '')} onClick={() => !playing && !busy && setSi(i)}>{s.name}</button>)}
         </div>
         <div className="note">{script.lesson}</div>
+        {latestPlain && (
+          <div className="inshort" style={{ marginTop: 12, marginBottom: 0 }}>
+            <div className="kicker" style={{ marginBottom: 3 }}>Latest event · step {logList.length}</div>
+            {latestPlain.text}
+          </div>
+        )}
         {liveErr && <div className="errbox" style={{ marginTop: 10 }}><Icon n="error" /><span>{liveErr}</span></div>}
       </Panel>
 
-      <div className="lab2">
-        {(['T1', 'T2'] as const).map(n => {
-          const t = txView(n)
-          const mine = script.steps.map((s, i) => ({ s, i })).filter(x => x.s[0] === n)
-          return (
-            <div className="lane" key={n}>
-              <div className="lane-h">
-                <b className="mono">{n}</b>
-                <span className={'stpill st-' + t.status}>{t.status}{t.xid ? ` · xid ${t.xid}` : ''}</span>
-                <span className="grow" />
-                <select value={t.level} onChange={e => setLevel(n, e.target.value as Level)} disabled={t.status === 'active' || t.status === 'waiting'} aria-label={`${n} isolation level`}>
-                  {LEVELS.map(l => <option key={l}>{l}</option>)}
-                </select>
-              </div>
-              <ul className="stmts">
-                {mine.map(({ s, i }) => (
-                  <li key={i} className={i < pc ? 'done' : i === pc ? 'next' : ''}>
-                    <Icon n={i < pc ? 'check' : i === pc ? 'arrow_right' : 'more_horiz'} style={{ fontSize: 16 }} />
-                    <span>{s[1]}</span>
-                  </li>
-                ))}
-              </ul>
-              {t.status === 'waiting' && <div className="pb" style={{ paddingTop: 0 }}><div className="note" style={{ borderColor: 'var(--gold)' }}><b>Blocked</b> on a row lock held by {t.waitingOn || (n === 'T1' ? 'T2' : 'T1')}. Runs as soon as {t.waitingOn || (n === 'T1' ? 'T2' : 'T1')} commits or rolls back.</div></div>}
-              <div className="editor-wrap">
-                <QueryEditor path={`lab-${n}`} lang="sql" height={64} value={free[n]} onChange={v => setFree(f => ({ ...f, [n]: v }))} onRun={q => { if (q.trim() && !busy) execOne(n, q) }} />
-              </div>
-              <div className="edbar">
-                <button disabled={busy || playing} onClick={() => { if (free[n].trim()) execOne(n, free[n]) }}><Icon n="play_arrow" />Run in {n}</button>
-                <span className="faint" style={{ fontSize: 12 }}>Your own statement, inside {n}'s transaction</span>
-              </div>
-            </div>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: 'workspace', label: 'Transactions & live locks', icon: 'sync_alt', badge: locksMap.size || undefined },
+          { id: 'plain', label: 'Step-by-step explanation', icon: 'record_voice_over', badge: logList.length || undefined },
+          { id: 'log', label: 'SQL statement log', icon: 'terminal', badge: logList.length || undefined },
+        ]}
+        right={
+          tab === 'workspace' && (
+            <button type="button" className={'chip' + (showCustom ? ' on' : '')} onClick={() => setShowCustom(v => !v)}>
+              <Icon n="edit_note" style={{ fontSize: 16 }} />
+              {showCustom ? 'Hide custom SQL' : 'Run custom SQL'}
+            </button>
           )
-        })}
-      </div>
+        }
+      />
 
-      <div className="lab2">
-        <Panel kicker="data" title="Committed rows and live locks" right={IS_LIVE ? <span className="tpill mono" style={{ color: 'var(--mint)' }}>PostgreSQL live</span> : <Sim>engine simulated</Sim>}>
-          <Tables tables={focus} hl={hl} compact />
-        </Panel>
-        <div className="stack">
-          <Panel kicker="locks" title="Who waits for whom">
-            <svg viewBox="0 0 360 110" width="100%" style={{ maxWidth: 380, maxHeight: 120, display: 'block', margin: '0 auto' }} role="img" aria-label="Lock wait graph">
-              {(['T1', 'T2'] as const).map((n, i) => {
-                const t = txView(n), x = 70 + i * 220
-                const c = t.status === 'waiting' ? 'var(--gold)' : t.status === 'aborted' ? 'var(--coral)' : t.status === 'committed' ? 'var(--mint)' : 'var(--lilac)'
-                return <g key={n}><circle cx={x} cy={55} r={30} fill="var(--panel2)" stroke={c} strokeWidth={2} /><text x={x} y={55} textAnchor="middle" dominantBaseline="central" style={{ fill: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 14 }}>{n}</text></g>
-              })}
-              {waitEdge && (() => {
-                const from = waitEdge.name === 'T1' ? 100 : 260, to = waitEdge.name === 'T1' ? 258 : 102
-                return <g><line x1={from} y1={55} x2={to} y2={55} stroke="var(--gold)" strokeWidth={2.5} markerEnd="url(#wa)" /><text x={180} y={42} textAnchor="middle" style={{ fill: 'var(--gold)', fontSize: 12 }}>waits for</text></g>
-              })()}
-              <defs><marker id="wa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--gold)" /></marker></defs>
-            </svg>
-            <div className="faint mono" style={{ fontSize: 11.5 }}>{locksMap.size ? [...locksMap].map(([k, h]) => `${h} holds ${k}`).join(' · ') : 'No row locks held'}</div>
-          </Panel>
-          <Panel kicker="explained" title="In plain words" right={<Icon n="record_voice_over" style={{ color: 'var(--lilac)' }} />}>
-            <div ref={plainBox} style={{ maxHeight: 360, overflow: 'auto' }}>
-              <PlainList items={logList.map(plainTx)} empty="Press Next step and each statement is explained here in everyday language." />
-              {pc >= script.steps.length && logList.length > 0 && <div className="inshort" style={{ marginTop: 10, marginBottom: 0 }}><div className="kicker" style={{ marginBottom: 4 }}>What this shows</div>{script.lesson}</div>}
-            </div>
-          </Panel>
-          <Panel kicker="timeline" title="Statement log">
-            <div className="stack" ref={logBox} style={{ gap: 6, maxHeight: 330, overflow: 'auto' }}>
-              {logList.length === 0 && <div className="empty">Press Next step or Play.</div>}
-              {logList.map((l: StepOut, i) => (
-                <div key={i} className={'logl ' + l.status}>
-                  <b style={{ color: l.tx === 'T1' ? 'var(--lilac)' : 'var(--sky)' }}>{l.tx}</b>
-                  <div><div>{l.stmt}</div><div className={l.status === 'error' ? '' : 'muted'} style={{ color: l.status === 'error' ? 'var(--coral)' : l.status === 'waiting' ? 'var(--gold)' : l.status === 'resumed' ? 'var(--mint)' : undefined }}>→ {l.message}</div></div>
+      {tab === 'workspace' && (
+        <>
+          <div className="lab2">
+            {(['T1', 'T2'] as const).map(n => {
+              const t = txView(n)
+              const mine = script.steps.map((s, i) => ({ s, i })).filter(x => x.s[0] === n)
+              return (
+                <div className="lane" key={n}>
+                  <div className="lane-h">
+                    <b className="mono" style={{ fontSize: 15 }}>{n}</b>
+                    <span className={'stpill st-' + t.status}>{t.status}{t.xid ? ` · xid ${t.xid}` : ''}</span>
+                    <span className="grow" />
+                    <select value={t.level} onChange={e => setLevel(n, e.target.value as Level)} disabled={t.status === 'active' || t.status === 'waiting'} aria-label={`${n} isolation level`}>
+                      {LEVELS.map(l => <option key={l}>{l}</option>)}
+                    </select>
+                  </div>
+                  <ul className="stmts">
+                    {mine.map(({ s, i }) => (
+                      <li key={i} className={i < pc ? 'done' : i === pc ? 'next' : ''}>
+                        <Icon n={i < pc ? 'check' : i === pc ? 'arrow_right' : 'more_horiz'} style={{ fontSize: 16 }} />
+                        <span>{s[1]}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {t.status === 'waiting' && (
+                    <div className="pb" style={{ paddingTop: 0 }}>
+                      <div className="note" style={{ borderColor: 'var(--gold)' }}>
+                        <b>Blocked</b> on a row lock held by {t.waitingOn || (n === 'T1' ? 'T2' : 'T1')}. Resumes as soon as {t.waitingOn || (n === 'T1' ? 'T2' : 'T1')} commits or rolls back.
+                      </div>
+                    </div>
+                  )}
+                  {showCustom && (
+                    <>
+                      <div className="editor-wrap">
+                        <QueryEditor path={`lab-${n}`} lang="sql" height={72} value={free[n]} onChange={v => setFree(f => ({ ...f, [n]: v }))} onRun={q => { if (q.trim() && !busy) execOne(n, q) }} />
+                      </div>
+                      <div className="edbar">
+                        <button disabled={busy || playing} onClick={() => { if (free[n].trim()) execOne(n, free[n]) }}><Icon n="play_arrow" />Run in {n}</button>
+                        <span className="faint" style={{ fontSize: 12 }}>Runs inside {n}'s open transaction</span>
+                      </div>
+                    </>
+                  )}
                 </div>
-              ))}
+              )
+            })}
+          </div>
+
+          <div className="lab2">
+            <Panel kicker="data" title={`Committed rows · ${script.table}`}>
+              <Tables key={script.table} tables={focus} hl={hl} compact defaultSingle />
+            </Panel>
+            <Panel kicker="locks" title="Who waits for whom">
+              <svg viewBox="0 0 360 120" width="100%" style={{ maxWidth: 400, maxHeight: 130, display: 'block', margin: '8px auto' }} role="img" aria-label="Lock wait graph">
+                {(['T1', 'T2'] as const).map((n, i) => {
+                  const t = txView(n), x = 70 + i * 220
+                  const c = t.status === 'waiting' ? 'var(--gold)' : t.status === 'aborted' ? 'var(--coral)' : t.status === 'committed' ? 'var(--mint)' : 'var(--lilac)'
+                  return <g key={n}><circle cx={x} cy={60} r={32} fill="var(--panel2)" stroke={c} strokeWidth={2.2} /><text x={x} y={60} textAnchor="middle" dominantBaseline="central" style={{ fill: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 14.5 }}>{n}</text></g>
+                })}
+                {waitEdge && (() => {
+                  const from = waitEdge.name === 'T1' ? 104 : 256, to = waitEdge.name === 'T1' ? 254 : 106
+                  return <g><line x1={from} y1={60} x2={to} y2={60} stroke="var(--gold)" strokeWidth={2.5} markerEnd="url(#wa)" /><text x={180} y={44} textAnchor="middle" style={{ fill: 'var(--gold)', fontSize: 12.5 }}>waits for</text></g>
+                })()}
+                <defs><marker id="wa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--gold)" /></marker></defs>
+              </svg>
+              <div className="faint mono" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>
+                {locksMap.size ? [...locksMap].map(([k, h]) => `${h} holds ${k}`).join('  ·  ') : 'No row locks currently held'}
+              </div>
+            </Panel>
+          </div>
+        </>
+      )}
+
+      {tab === 'plain' && (
+        <Panel kicker="explained" title="Every step in plain words" right={<Icon n="record_voice_over" style={{ color: 'var(--lilac)' }} />}>
+          <PlainList items={logList.map(plainTx)} empty="Press Next step above and each transaction event is explained here in everyday language." />
+          {pc >= script.steps.length && logList.length > 0 && (
+            <div className="inshort" style={{ marginTop: 14, marginBottom: 0 }}>
+              <div className="kicker" style={{ marginBottom: 4 }}>What this shows</div>
+              {script.lesson}
             </div>
-          </Panel>
-        </div>
-      </div>
+          )}
+        </Panel>
+      )}
+
+      {tab === 'log' && (
+        <Panel kicker="timeline" title="SQL statement log">
+          <div className="stack" style={{ gap: 8 }}>
+            {logList.length === 0 && <div className="empty">Press Next step or Play to run the race.</div>}
+            {logList.map((l: StepOut, i) => (
+              <div key={i} className={'logl ' + l.status}>
+                <b style={{ color: l.tx === 'T1' ? 'var(--lilac)' : 'var(--sky)' }}>{l.tx}</b>
+                <div>
+                  <div>{l.stmt}</div>
+                  <div className={l.status === 'error' ? '' : 'muted'} style={{ color: l.status === 'error' ? 'var(--coral)' : l.status === 'waiting' ? 'var(--gold)' : l.status === 'resumed' ? 'var(--mint)' : undefined }}>→ {l.message}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
     </div>
   )
 }

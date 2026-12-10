@@ -74,27 +74,30 @@ export function App() {
       </nav>
       <main className="app-main">
         <header className="top">
-          <div>
-            <h1>{cur[1]}</h1>
-            <div className="sub">{cur[3]}</div>
+          <div className="top-inner">
+            <div>
+              <h1>{cur[1]}</h1>
+              <div className="sub">{cur[3]}</div>
+            </div>
+            <span className="grow" />
+            {screen === 'sandbox' && <SandboxTop />}
+            {!['sandbox', 'challenges', 'compare', 'learn'].includes(screen) && <span className="badge"><span className="dot" style={{ background: 'var(--mint)' }} />PostgreSQL</span>}
           </div>
-          <span className="grow" />
-          {screen === 'sandbox' && <SandboxTop />}
-          {!['sandbox', 'challenges', 'compare', 'learn'].includes(screen) && <span className="badge"><span className="dot" style={{ background: 'var(--mint)' }} />PostgreSQL</span>}
         </header>
         <div className="content">
-          {!evalOk && <div className="errbox" style={{ marginBottom: 14, fontFamily: 'var(--sans)', fontSize: 13 }}><Icon n="warning" /><span>This page is open in a viewer that blocks in-page code compilation, so the SQL, MongoDB and Cypher engines can't run here. The concurrency, isolation, index, MVCC and crash labs still work. For everything, run the app locally with <span className="mono">npm run dev</span>.</span></div>}
-          {IS_LIVE && !['learn', 'sandbox'].includes(screen) && <div className="note" style={{ marginBottom: 14 }}>This lab still runs on the simulated engine.</div>}
-          {screen === 'learn' && <Learn />}
-          {screen === 'sandbox' && <Sandbox />}
-          {screen === 'concurrency' && <Concurrency />}
-          {screen === 'isolation' && <Isolation />}
-          {screen === 'index' && <IndexLab />}
-          {screen === 'mvcc' && <Mvcc />}
-          {screen === 'durability' && <Durability />}
-          {screen === 'cdc' && <Cdc />}
-          {screen === 'challenges' && <Challenges />}
-          {screen === 'compare' && <Compare />}
+          <div className="page-wrap">
+            {!evalOk && <div className="errbox" style={{ marginBottom: 18, fontFamily: 'var(--sans)', fontSize: 13 }}><Icon n="warning" /><span>This page is open in a viewer that blocks in-page code compilation, so the SQL, MongoDB and Cypher engines can't run here. The concurrency, isolation, index, MVCC and crash labs still work. For everything, run the app locally with <span className="mono">npm run dev</span>.</span></div>}
+            {screen === 'learn' && <Learn />}
+            {screen === 'sandbox' && <Sandbox />}
+            {screen === 'concurrency' && <Concurrency />}
+            {screen === 'isolation' && <Isolation />}
+            {screen === 'index' && <IndexLab />}
+            {screen === 'mvcc' && <Mvcc />}
+            {screen === 'durability' && <Durability />}
+            {screen === 'cdc' && <Cdc />}
+            {screen === 'challenges' && <Challenges />}
+            {screen === 'compare' && <Compare />}
+          </div>
         </div>
       </main>
     </div>

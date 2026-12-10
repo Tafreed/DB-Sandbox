@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { engines, info } from '../data/engines'
+import { useCallback, useState } from 'react'
+import { IS_LIVE, LANG, api } from '../data/api'
+import { info } from '../data/engines'
 import { QueryEditor } from '../editor/QueryEditor'
 import type { EngineId, ExecEvent } from '../types'
 import { Icon, Panel, ResultTable, Sim } from '../ui'
@@ -43,26 +44,43 @@ export function Challenges() {
   const [hint, setHint] = useState(0)
   const [tutor, setTutor] = useState<string[] | null>(null)
   const [solved, setSolved] = useState<Set<string>>(new Set(['oos']))
+  const [busy, setBusy] = useState(false)
   const q = code[c.id] ?? c.start
-  const eng = engines[c.engine]!
+  const lang = LANG[c.engine] ?? 'sql'
+  const validate = useCallback((t: string, signal?: AbortSignal) => api.validate(c.engine, t, signal), [c.engine])
 
   const pick = (i: number) => { setCi(i); setRes(null); setHint(0); setTutor(null) }
-  const check = () => {
+  const check = async () => {
+    if (busy) return
     setTutor(null)
     if (!READONLY[c.engine].test(q)) { setRes({ ok: false, msg: 'Challenges check read-only queries. Write a query that reads data.' }); return }
-    const mine = eng.execute(q), ref = eng.execute(c.ref)
-    const e = errOf(mine)
-    if (e) { setRes({ ok: false, msg: e }); return }
-    const a = resultOf(mine)!, b = resultOf(ref)!
-    const A = norm(c.engine, a.rows), B = norm(c.engine, b.rows)
-    const same = c.ordered ? JSON.stringify(A) === JSON.stringify(B) : JSON.stringify([...A].sort()) === JSON.stringify([...B].sort())
-    if (same) { setSolved(s => new Set(s).add(c.id)); setRes({ ok: true, msg: `Correct: ${b.rows.length} row${b.rows.length === 1 ? '' : 's'}, matching the expected result${c.ordered ? ' in the right order' : ''}.`, rows: a.rows, cols: a.columns }) }
-    else setRes({ ok: false, msg: `Not yet. Expected ${b.rows.length} row${b.rows.length === 1 ? '' : 's'}, got ${a.rows.length}.${A.length === B.length && c.ordered ? ' The order is different.' : ''}`, rows: a.rows, cols: a.columns })
+    setBusy(true)
+    try {
+      const [mine, ref] = await Promise.all([api.execute(c.engine, q), api.execute(c.engine, c.ref)])
+      const e = errOf(mine)
+      if (e) { setRes({ ok: false, msg: e }); return }
+      const refErr = errOf(ref)
+      if (refErr) { setRes({ ok: false, msg: refErr }); return }
+      const a = resultOf(mine), b = resultOf(ref)
+      if (!a || !b) { setRes({ ok: false, msg: 'Query did not return a result set.' }); return }
+      const A = norm(c.engine, a.rows), B = norm(c.engine, b.rows)
+      const same = c.ordered ? JSON.stringify(A) === JSON.stringify(B) : JSON.stringify([...A].sort()) === JSON.stringify([...B].sort())
+      if (same) { setSolved(s => new Set(s).add(c.id)); setRes({ ok: true, msg: `Correct: ${b.rows.length} row${b.rows.length === 1 ? '' : 's'}, matching the expected result${c.ordered ? ' in the right order' : ''}.`, rows: a.rows, cols: a.columns }) }
+      else setRes({ ok: false, msg: `Not yet. Expected ${b.rows.length} row${b.rows.length === 1 ? '' : 's'}, got ${a.rows.length}.${A.length === B.length && c.ordered ? ' The order is different.' : ''}`, rows: a.rows, cols: a.columns })
+    } finally {
+      setBusy(false)
+    }
   }
-  const askTutor = () => {
-    const evs = eng.execute(q)
-    const e = errOf(evs)
-    setTutor(e ? [`Your query fails with: ${e}`, 'Fix that first. Hover the red squiggle in the editor for details.'] : explain(c, q, evs))
+  const askTutor = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const evs = await api.execute(c.engine, q)
+      const e = errOf(evs)
+      setTutor(e ? [`Your query fails with: ${e}`, 'Fix that first. Hover the red squiggle in the editor for details.'] : explain(c, q, evs))
+    } finally {
+      setBusy(false)
+    }
   }
   const byLevel = CHALLENGES.reduce((m, x, i) => { (m[x.level] ??= []).push([x, i]); return m }, {} as Record<string, [Challenge, number][]>)
 
@@ -85,15 +103,16 @@ export function Challenges() {
         </div>
       </Panel>
       <div className="stack">
-        <Panel kicker={`${info(c.engine).engine} · ${c.level}`} title={c.title} pad={false}>
+        <Panel kicker={`${info(c.engine).engine} · ${c.level}`} title={c.title} pad={false}
+          right={IS_LIVE ? <span className="tpill mono" style={{ color: 'var(--mint)' }}>{info(c.engine).engine} live</span> : undefined}>
           <div className="pb"><p style={{ margin: 0, fontSize: 15 }}>{c.task}</p></div>
           <div className="editor-wrap">
-            <QueryEditor key={c.id} path={`ch-${c.id}`} lang={eng.lang} value={q} onChange={v => setCode(s => ({ ...s, [c.id]: v }))} onRun={() => check()} validate={t => eng.validate(t)} height={150} />
+            <QueryEditor key={c.id} path={`ch-${c.id}`} lang={lang} value={q} onChange={v => setCode(s => ({ ...s, [c.id]: v }))} onRun={() => check()} validate={validate} height={150} />
           </div>
           <div className="edbar">
-            <button className="primary" onClick={check}><Icon n="task_alt" />Check</button>
+            <button className="primary" disabled={busy} onClick={check}><Icon n="task_alt" />{busy ? 'Checking…' : 'Check'}</button>
             <button onClick={() => setHint(h => Math.min(c.hints.length, h + 1))} disabled={hint >= c.hints.length}><Icon n="lightbulb" />Hint {hint ? `(${hint}/${c.hints.length})` : ''}</button>
-            <button onClick={askTutor}><Icon n="auto_awesome" />Explain my query</button>
+            <button disabled={busy} onClick={askTutor}><Icon n="auto_awesome" />Explain my query</button>
             <span className="grow" />
             <button className="ghost" onClick={() => { setCode(s => ({ ...s, [c.id]: c.ref })); setRes(null) }}>Show solution</button>
           </div>
@@ -101,9 +120,8 @@ export function Challenges() {
         {hint > 0 && <Panel kicker="hints">{c.hints.slice(0, hint).map((h, i) => <div key={i} className="row" style={{ gap: 8, marginBottom: 4 }}><Icon n="lightbulb" style={{ color: 'var(--gold)' }} />{h}</div>)}</Panel>}
         {tutor && (
           <div className="tutor">
-            <div className="row" style={{ marginBottom: 6 }}><Icon n="auto_awesome" style={{ color: 'var(--lilac)' }} /><b>Tutor</b><span className="grow" /><Sim>rule-based in the mockup</Sim></div>
+            <div className="row" style={{ marginBottom: 6 }}><Icon n="auto_awesome" style={{ color: 'var(--lilac)' }} /><b>Tutor</b><span className="grow" /><Sim>rule-based{IS_LIVE ? ' · live plan' : ' in the mockup'}</Sim></div>
             {tutor.map((t, i) => <p key={i} style={{ margin: '4px 0' }}>{t}</p>)}
-            <p className="faint" style={{ fontSize: 12, marginBottom: 0 }}>In the real app this calls Claude with your query, the schema and the execution plan, and it never just gives away the answer.</p>
           </div>
         )}
         {res && (

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { IS_LIVE } from '../data/api'
 import { API_URL, OfflineError, live } from '../data/live'
 import { TxLab, type Level, type StepOut } from '../data/mock/txlab'
-import { Icon, Panel, Sim } from '../ui'
+import { Icon, LiveBadge, Panel, Sim } from '../ui'
 import { PlainList } from '../exec/PlainWords'
 import { plainTx } from '../exec/narrate'
 
@@ -55,6 +55,7 @@ async function runCase(level: Level, a: Anomaly): Promise<{ allowed: boolean; lo
 export function Isolation() {
   const [cells, setCells] = useState<Record<string, { allowed: boolean; log: StepOut[] } | 'running'>>({})
   const [sel, setSel] = useState<[number, number] | null>(null)
+  const [detailTab, setDetailTab] = useState<'plain' | 'sql'>('plain')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -102,23 +103,34 @@ export function Isolation() {
   const cur = sel && cells[`${sel[0]}${sel[1]}`]
   return (
     <div className="stack">
-      <Panel kicker="experiment" title="Which anomalies does each isolation level allow?" right={<div className="row">{IS_LIVE ? <span className="tpill mono" style={{ color: 'var(--mint)' }}>PostgreSQL live</span> : <Sim>engine simulated</Sim>}<button className="primary" onClick={runAll} disabled={busy}><Icon n="play_arrow" />Run all 15 races</button></div>}>
-        <p className="muted" style={{ margin: '0 0 10px' }}>Every cell runs a real two-transaction script through {IS_LIVE ? 'two live PostgreSQL connections' : 'the lab engine'} at that level and checks what happened. Click a cell to read its timeline.</p>
-        {err && <div className="errbox" style={{ marginBottom: 10 }}><Icon n="error" /><span>{err}</span></div>}
+      <Panel
+        kicker="experiment"
+        title="Which anomalies does each isolation level allow?"
+        right={
+          <div className="row">
+            {IS_LIVE ? <LiveBadge /> : <Sim>engine simulated</Sim>}
+            <button className="primary" onClick={runAll} disabled={busy}><Icon n="play_arrow" />Run all 15 races</button>
+          </div>
+        }
+      >
+        <p className="muted" style={{ margin: '0 0 14px' }}>
+          Click any cell to run that two-transaction race through {IS_LIVE ? 'two live PostgreSQL connections' : 'the lab engine'}, or run all 15 at once.
+        </p>
+        {err && <div className="errbox" style={{ marginBottom: 12 }}><Icon n="error" /><span>{err}</span></div>}
         <div style={{ overflowX: 'auto' }}>
           <table className="matrix">
-            <thead><tr><th className="lv">Level</th>{ANOMALIES.map(a => <th key={a.name} title={a.what}>{a.name}</th>)}</tr></thead>
+            <thead><tr><th className="lv">Isolation level</th>{ANOMALIES.map(a => <th key={a.name} title={a.what}>{a.name}</th>)}</tr></thead>
             <tbody>
               {LEVELS.map((lv, i) => (
                 <tr key={lv}>
-                  <th className="lv mono" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{lv.toLowerCase()}</th>
+                  <th className="lv mono" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{lv.toLowerCase()}</th>
                   {ANOMALIES.map((a, j) => {
                     const c = cells[`${i}${j}`]
                     const isSel = sel?.[0] === i && sel?.[1] === j
                     return (
                       <td key={a.name}>
                         <button className={'cell' + (c && c !== 'running' ? (c.allowed ? ' al' : ' pv') : '') + (isSel ? ' sel' : '')} onClick={() => pick(i, j)}>
-                          {c === 'running' ? 'running…' : c ? (c.allowed ? 'allowed' : 'prevented') : '—'}
+                          {c === 'running' ? 'running…' : c ? (c.allowed ? 'allowed' : 'prevented') : 'test'}
                         </button>
                       </td>
                     )
@@ -128,23 +140,57 @@ export function Isolation() {
             </tbody>
           </table>
         </div>
-        <div className="legend" style={{ marginTop: 6 }}><span><i style={{ background: 'color-mix(in srgb, var(--coral) 35%, transparent)' }} />allowed: the anomaly happened</span><span><i style={{ background: 'color-mix(in srgb, var(--mint) 35%, transparent)' }} />prevented: blocked, retried or errored</span></div>
+        <div className="legend" style={{ marginTop: 10 }}>
+          <span><i style={{ background: 'color-mix(in srgb, var(--coral) 35%, transparent)' }} />allowed: the anomaly happened</span>
+          <span><i style={{ background: 'color-mix(in srgb, var(--mint) 35%, transparent)' }} />prevented: blocked, retried or errored</span>
+        </div>
       </Panel>
+
       {sel && (
-        <Panel kicker={LEVELS[sel[0]].toLowerCase()} title={ANOMALIES[sel[1]].name} right={cur && cur !== 'running' ? <span className={'stpill ' + (cur.allowed ? 'st-aborted' : 'st-committed')}>{cur.allowed ? 'anomaly happened' : 'prevented'}</span> : null}>
-          <p className="muted" style={{ marginTop: 0 }}>{ANOMALIES[sel[1]].what}</p>
-          {cur && cur !== 'running' && <div className={'inshort' + (cur.allowed ? ' bad' : '')}><div className="kicker" style={{ marginBottom: 4 }}>In plain words</div>{cur.allowed ? `At ${LEVELS[sel[0]].toLowerCase()}, this can happen to you: ${ANOMALIES[sel[1]].what.charAt(0).toLowerCase() + ANOMALIES[sel[1]].what.slice(1)} Your app has to guard against it itself, for example with SELECT … FOR UPDATE or a stricter isolation level.` : `At ${LEVELS[sel[0]].toLowerCase()}, PostgreSQL protects you from this. Read the story below to see how it stopped it.`}</div>}
-          <div className="lab2">
-          <div className="stack" style={{ gap: 6 }}>
-            {cur && cur !== 'running' && cur.log.map((l, k) => (
-              <div key={k} className={'logl ' + l.status}>
-                <b style={{ color: l.tx === 'T1' ? 'var(--lilac)' : 'var(--sky)' }}>{l.tx}</b>
-                <div><div>{l.stmt}</div><div className="muted" style={{ color: l.status === 'error' ? 'var(--coral)' : l.status === 'waiting' ? 'var(--gold)' : undefined }}>→ {l.message}</div></div>
+        <Panel
+          kicker={LEVELS[sel[0]].toLowerCase()}
+          title={ANOMALIES[sel[1]].name}
+          right={
+            <div className="row">
+              {cur && cur !== 'running' && (
+                <span className={'stpill ' + (cur.allowed ? 'st-aborted' : 'st-committed')}>
+                  {cur.allowed ? 'anomaly happened' : 'prevented'}
+                </span>
+              )}
+              <div className="seg">
+                <button type="button" className={detailTab === 'plain' ? 'on' : ''} onClick={() => setDetailTab('plain')}>Plain words</button>
+                <button type="button" className={detailTab === 'sql' ? 'on' : ''} onClick={() => setDetailTab('sql')}>SQL timeline</button>
               </div>
-            ))}
-          </div>
-          <div>{cur && cur !== 'running' && <PlainList items={cur.log.map(plainTx)} empty="" now={-1} />}</div>
-          </div>
+            </div>
+          }
+        >
+          <p className="muted" style={{ marginTop: 0 }}>{ANOMALIES[sel[1]].what}</p>
+          {cur === 'running' && <div className="empty">Running two-transaction race…</div>}
+          {cur && cur !== 'running' && (
+            <>
+              <div className={'inshort' + (cur.allowed ? ' bad' : '')}>
+                <div className="kicker" style={{ marginBottom: 4 }}>Outcome</div>
+                {cur.allowed
+                  ? `At ${LEVELS[sel[0]].toLowerCase()}, this can happen to you: ${ANOMALIES[sel[1]].what.charAt(0).toLowerCase() + ANOMALIES[sel[1]].what.slice(1)} Your app has to guard against it itself, for example with SELECT … FOR UPDATE or a stricter isolation level.`
+                  : `At ${LEVELS[sel[0]].toLowerCase()}, PostgreSQL protects you from this automatically.`}
+              </div>
+              {detailTab === 'plain' ? (
+                <PlainList items={cur.log.map(plainTx)} empty="" now={-1} />
+              ) : (
+                <div className="stack" style={{ gap: 8 }}>
+                  {cur.log.map((l, k) => (
+                    <div key={k} className={'logl ' + l.status}>
+                      <b style={{ color: l.tx === 'T1' ? 'var(--lilac)' : 'var(--sky)' }}>{l.tx}</b>
+                      <div>
+                        <div>{l.stmt}</div>
+                        <div className="muted" style={{ color: l.status === 'error' ? 'var(--coral)' : l.status === 'waiting' ? 'var(--gold)' : undefined }}>→ {l.message}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
         </Panel>
       )}
     </div>

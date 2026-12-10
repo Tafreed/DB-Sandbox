@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { EngineData, NodeData, EdgeData, TableData } from '../types'
 import { hlKey, useStore } from '../store'
@@ -20,47 +21,87 @@ export function DataView({ data, hlOverride, compact }: { data: EngineData | und
   return <Graph nodes={data.nodes} edges={data.edges} hl={hl} />
 }
 
-export function Tables({ tables, hl, compact }: { tables: TableData[]; hl: Hl; compact?: boolean }) {
+export function Tables({ tables, hl, compact, defaultSingle }: { tables: TableData[]; hl: Hl; compact?: boolean; defaultSingle?: boolean }) {
+  const [pick, setPick] = useState<string>(() => (defaultSingle && tables[0] ? tables[0].name : '__all__'))
   if (!tables.length) return <div className="empty">No tables yet. Try <span className="mono">CREATE TABLE notes (id serial PRIMARY KEY, body text);</span></div>
+
+  const validPick = pick === '__all__' || tables.some(t => t.name === pick) ? pick : (defaultSingle ? tables[0].name : '__all__')
+  const shown = validPick === '__all__' ? tables : tables.filter(t => t.name === validPick)
+
+  const countTouches = (tName: string) => {
+    const pfx = tName + ':'
+    let n = 0
+    for (const k of Object.keys(hl)) if (k.startsWith(pfx)) n++
+    return n
+  }
+
   return (
-    <div className="tgrid">
-      {tables.map(t => {
-        const pk = t.columns.find(c => c.pk)?.name ?? t.columns[0]?.name
-        return (
-          <div className="tcard" key={t.name}>
-            <div className="th">
-              <Icon n="table" style={{ color: 'var(--mint)' }} />
-              <b>{t.name}</b>
-              <span className="faint mono" style={{ fontSize: 11 }}>{t.rows.length} rows</span>
-              <span className="grow" />
-              {!compact && t.indexes.filter(i => !i.name.endsWith('_pkey')).map(i => <span key={i.name} className="tpill mono" title="B-tree index">{i.name}</span>)}
+    <div className="stack" style={{ gap: 14 }}>
+      {tables.length > 1 && (
+        <div className="row" style={{ gap: 6 }}>
+          {tables.map(t => {
+            const hits = countTouches(t.name)
+            return (
+              <button
+                key={t.name}
+                type="button"
+                className={'chip' + (validPick === t.name ? ' on' : '')}
+                onClick={() => setPick(t.name)}
+              >
+                <span className="mono">{t.name}</span>
+                <span className="faint mono" style={{ fontSize: 11 }}>{t.rows.length}</span>
+                {hits > 0 && <span className="dot" style={{ background: 'var(--mint)' }} title={`${hits} rows highlighted`} />}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            className={'chip' + (validPick === '__all__' ? ' on' : '')}
+            onClick={() => setPick('__all__')}
+          >
+            All ({tables.length})
+          </button>
+        </div>
+      )}
+      <div className="tgrid" style={shown.length === 1 ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
+        {shown.map(t => {
+          const pk = t.columns.find(c => c.pk)?.name ?? t.columns[0]?.name
+          return (
+            <div className="tcard" key={t.name}>
+              <div className="th">
+                <Icon n="table" style={{ color: 'var(--mint)' }} />
+                <b>{t.name}</b>
+                <span className="faint mono" style={{ fontSize: 11.5 }}>{t.rows.length} rows</span>
+                <span className="grow" />
+                {!compact && t.indexes.filter(i => !i.name.endsWith('_pkey')).map(i => <span key={i.name} className="tpill mono" title="B-tree index">{i.name}</span>)}
+              </div>
+              <div className="tscroll" style={compact ? { maxHeight: 240 } : undefined}>
+                <table className="grid">
+                  <thead>
+                    <tr>{t.columns.map(c => (
+                      <th key={c.name} title={`${c.type}${c.fk ? ' → ' + c.fk : ''}`}>
+                        {c.name}{c.pk && <span className="colkey">PK</span>}{c.fk && <span className="colfk">FK</span>}{c.indexed && !c.pk && <span className="colix">IX</span>}
+                      </th>
+                    ))}</tr>
+                  </thead>
+                  <tbody>
+                    <AnimatePresence initial={false}>
+                      {t.rows.slice(0, 200).map(r => (
+                        <motion.tr key={String(r[pk])} className={cls(hl, t.name, r[pk])} layout="position"
+                          initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16, transition: { duration: .35 } }}>
+                          {t.columns.map((c, i) => (
+                            <td key={c.name}>{i === 0 && <LockBadge hl={hl} target={t.name} id={r[pk]} />}{fmt(r[c.name])}</td>
+                          ))}
+                        </motion.tr>
+                      ))}
+                    </AnimatePresence>
+                  </tbody>
+                </table>
+              </div>
             </div>
-            <div className="tscroll" style={compact ? { maxHeight: 220 } : undefined}>
-              <table className="grid">
-                <thead>
-                  <tr>{t.columns.map(c => (
-                    <th key={c.name} title={`${c.type}${c.fk ? ' → ' + c.fk : ''}`}>
-                      {c.name}{c.pk && <span className="colkey">PK</span>}{c.fk && <span className="colfk">FK</span>}{c.indexed && !c.pk && <span className="colix">IX</span>}
-                    </th>
-                  ))}</tr>
-                </thead>
-                <tbody>
-                  <AnimatePresence initial={false}>
-                    {t.rows.slice(0, 200).map(r => (
-                      <motion.tr key={String(r[pk])} className={cls(hl, t.name, r[pk])} layout="position"
-                        initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16, transition: { duration: .35 } }}>
-                        {t.columns.map((c, i) => (
-                          <td key={c.name}>{i === 0 && <LockBadge hl={hl} target={t.name} id={r[pk]} />}{fmt(r[c.name])}</td>
-                        ))}
-                      </motion.tr>
-                    ))}
-                  </AnimatePresence>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )
-      })}
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -85,14 +126,30 @@ function Json({ v, depth = 0 }: { v: any; depth?: number }): any {
 }
 
 function Docs({ data, hl }: { data: Extract<EngineData, { kind: 'docs' }>; hl: Hl }) {
+  const [pick, setPick] = useState<string>('__all__')
   if (!data.collections.length) return <div className="empty">No collections yet. Insert a document to create one.</div>
+  const validPick = pick === '__all__' || data.collections.some(c => c.name === pick) ? pick : '__all__'
+  const shown = validPick === '__all__' ? data.collections : data.collections.filter(c => c.name === validPick)
   return (
     <div className="stack" style={{ gap: 14 }}>
-      {data.collections.map(c => (
+      {data.collections.length > 1 && (
+        <div className="row" style={{ gap: 6 }}>
+          {data.collections.map(c => (
+            <button key={c.name} type="button" className={'chip' + (validPick === c.name ? ' on' : '')} onClick={() => setPick(c.name)}>
+              <span className="mono">{c.name}</span>
+              <span className="faint mono" style={{ fontSize: 11 }}>{c.docs.length}</span>
+            </button>
+          ))}
+          <button type="button" className={'chip' + (validPick === '__all__' ? ' on' : '')} onClick={() => setPick('__all__')}>
+            All ({data.collections.length})
+          </button>
+        </div>
+      )}
+      {shown.map(c => (
         <div key={c.name}>
           <div className="row" style={{ marginBottom: 8 }}>
             <Icon n="description" style={{ color: 'var(--sky)' }} /><b className="mono">{c.name}</b>
-            <span className="faint mono" style={{ fontSize: 11 }}>{c.docs.length} documents</span>
+            <span className="faint mono" style={{ fontSize: 11.5 }}>{c.docs.length} documents</span>
             <span className="grow" />
             {c.indexes.map(i => <span key={i} className="tpill mono">{i}_1</span>)}
           </div>
@@ -117,7 +174,7 @@ function Kv({ data, hl }: { data: Extract<EngineData, { kind: 'kv' }>; hl: Hl })
   const show = (k: any) => k.type === 'hash' ? Object.entries(k.value).map(([a, b]) => `${a}=${b}`).join('  ') : k.type === 'zset' ? Object.entries(k.value).sort((a: any, b: any) => b[1] - a[1]).map(([a, b]) => `${a}:${b}`).join('  ') : Array.isArray(k.value) ? `[${k.value.join(', ')}]` : String(k.value)
   return (
     <div className="tcard">
-      <div className="tscroll" style={{ maxHeight: 360 }}>
+      <div className="tscroll" style={{ maxHeight: 380 }}>
         <table className="grid">
           <thead><tr><th>key</th><th>type</th><th>value</th><th>ttl</th></tr></thead>
           <tbody>

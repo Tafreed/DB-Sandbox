@@ -18,6 +18,14 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-10 · Gemini (session 2):**
+  - Wired the remaining 4 labs and practice screens to real database containers in `VITE_BACKEND=live` mode:
+    - `backend/app/index_lab.py` + `IndexLab.tsx`: real `generate_series(1, N)` up to 1M rows, B-tree `CREATE`/`DROP INDEX`, real `EXPLAIN (ANALYZE, BUFFERS)`, and measured single-row `INSERT` cost.
+    - `backend/app/mvcc.py` + `Mvcc.tsx`: real heap page 0 tuple inspection via PostgreSQL `pageinspect` (`heap_page_items`, `tuple_data_split`, `pg_xact_status`), live `REPEATABLE READ` snapshot reader `T1`, uncommitted/rolled-back writer `T2`, and `VACUUM`.
+    - `backend/app/durability.py` + `Durability.tsx`: real `pg_current_wal_insert_lsn()`, `pg_current_wal_flush_lsn()`, `pg_control_checkpoint()`, and real Docker `SIGKILL` (`kill -9`) + `docker start` crash recovery reading PostgreSQL's redo logs.
+    - `backend/app/cdc.py` + `Cdc.tsx`: real PostgreSQL logical replication slot (`test_decoding` with `REPLICA IDENTITY FULL`), slot byte lag (`pg_wal_lsn_diff`), `AFTER ROW` trigger vs committed WAL comparison on `ROLLBACK`, plus Level 2 streaming through Redis Streams (`sb:cdc:stream`) into a MongoDB read model (`sb_cdc_sink.read_model`).
+    - `Challenges.tsx` and `Compare.tsx` now execute against `api.execute` / `api.validate` in live mode.
+  - Redesigned the UI across `styles.css`, `ui.tsx`, `DataView.tsx`, and every screen to eliminate cramped multi-panel stacking: centered max-width layout, larger spacing/typography, reusable `<Tabs>` views, single-table/collection focus filters, and collapsible example/history/custom-SQL drawers.
 - **2026-12-10 · Gemini:**
   - Took over after Claude's 5 parallel sessions stopped (`mongo.py`, `neo4j_graph.py`, `concurrency.py`, and frontend live Sandbox wiring were finished on disk; `postgres.py` and `redis_kv.py` had not been written yet).
   - Built `backend/app/adapters/postgres.py` (`EXPLAIN (ANALYZE, FORMAT JSON)` leaf-first plan walking, `AFTER ROW` PL/pgSQL change trigger into `__dbsb_changes` for write/update/delete touches, `pg_locks` inspection, and `PREPARE` validation) and `backend/app/adapters/redis_kv.py` (`sb:<sandbox>:` key isolation, `SLOWLOG` microsecond timings, `KEA` keyspace notifications, and `MONITOR` `[0 lua]` inner `redis.call()` tracing for `EVAL`/`EVALSHA`).
@@ -41,25 +49,19 @@ This file is shared by every agent working on the project (Claude Code and Gemin
   - `app/config.py`
   - `tests/conftest.py` helpers
   - `docker-compose.yml` profile `core`, with the 4 engines and capped memory
-- **Milestone 1: live backend + frontend live mode**:
+- **Milestone 1 & 2: live backend + all labs live + spacious UI**:
   - Live engine adapters: `postgres.py`, `mongo.py`, `redis_kv.py`, `neo4j_graph.py`
-  - Live concurrency and isolation router: `app/concurrency.py` (`/api/concurrency/labs` and `/api/concurrency/isolation-matrix`)
-  - Frontend `VITE_BACKEND=live` mode (`frontend/src/data/api.ts`, `frontend/src/data/live.ts`, `frontend/src/editor/schema.ts`, Sandbox, Concurrency, and Isolation screens)
+  - Live lab routers: `concurrency.py`, `index_lab.py`, `mvcc.py`, `durability.py`, `cdc.py`
+  - Frontend `VITE_BACKEND=live` mode across Sandbox, Concurrency, Isolation, Index lab, MVCC, Crash & Recovery, CDC, Challenges, and Compare
+  - Uncluttered, tabbed UI layout across all screens (`npm run build:single` verified)
 
 ## In progress
-None — all 5 parallel backend/live-mode sessions have landed and been committed.
+None.
 
 ## Next
-1. **Manual UI walkthrough in live mode:**
-   - Start backend (`cd backend && uv run uvicorn app.main:app --reload --port 8000`) and UI (`cd frontend && VITE_BACKEND=live npm run dev`), then exercise Sandbox presets and the Concurrency / Isolation labs.
-   - (Claude: republish the single-file artifact if needed.)
-2. **Labs on real engines:**
-   - Index lab: scale slider with real `generate_series` data.
-   - MVCC: real `xmin`/`xmax`/`ctid` + `pageinspect`.
-   - Crash lab: Docker SDK kill/restart of the postgres container.
-   - CDC level 1: logical decoding slot, Mongo change streams, Redis Streams.
-3. **AI tutor:** Anthropic SDK on the backend. Load the `claude-api` skill first for model ids.
-4. **Parked in `docs/BACKLOG.md`:** backend live test suite, query-language video series, replication and sharding labs, phase 2 and 3 engines.
+1. **AI tutor:** Anthropic SDK on the backend for Challenges ("Explain my query"). Load the `claude-api` skill first for model ids.
+2. **(Claude: republish the single-file artifact if needed.)**
+3. **Parked in `docs/BACKLOG.md`:** backend live test suite, query-language video series, replication and sharding labs, phase 2 and 3 engines.
 
 ## Gotchas learned so far
 - **CSS class names:** Monaco uses `.main` inside its suggest widget, so never name a global CSS class `.main`.

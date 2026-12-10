@@ -86,4 +86,26 @@ export const live = {
     deleteLab: (id: string) => req<{ deleted: string }>(`/api/concurrency/labs/${id}`, { method: 'DELETE' }),
     isolationMatrix: (body: { level?: string; anomaly?: string } = {}) => req<LiveMatrixResult>('/api/concurrency/isolation-matrix', { method: 'POST', json: body }),
   },
+  indexLab: {
+    setup: (rows: number, force = false) => req<{ rows: number; indexes: string[]; buildMs: number; insertCostMs: number }>('/api/index-lab/setup', { method: 'POST', json: { rows, force } }),
+    toggleIndex: (column: string, action: 'create' | 'drop') => req<{ indexes: string[]; actionMs: number; insertCostMs: number }>('/api/index-lab/index', { method: 'POST', json: { column, action } }),
+    explain: (queryId: string) => req<{ ms: number; planMs: number; plan: string; scanKind: 'seq' | 'index' | 'bitmap'; examined: number; rowsOut: number; indexes: string[] }>('/api/index-lab/explain', { method: 'POST', json: { queryId } }),
+  },
+  mvcc: {
+    state: () => req<any>('/api/mvcc/state'),
+    act: (action: string) => req<any>('/api/mvcc/act', { method: 'POST', json: { action } }),
+    reset: () => req<any>('/api/mvcc/reset', { method: 'POST' }),
+  },
+  durability: {
+    state: () => req<any>('/api/durability/state'),
+    act: (action: string, sync?: boolean) => req<any>('/api/durability/act', { method: 'POST', json: { action, sync } }),
+    reset: () => req<any>('/api/durability/reset', { method: 'POST' }),
+  },
+  cdc: {
+    state: () => req<any>('/api/cdc/state'),
+    run: (sql: string, rollback = false) => req<any>('/api/cdc/run', { method: 'POST', json: { sql, rollback } }),
+    poll: (mode: 'native' | 'debezium', connectorRunning: boolean, consumerRunning: boolean, replay = false) =>
+      req<any>('/api/cdc/poll', { method: 'POST', json: { mode, connectorRunning, consumerRunning, replay } }),
+    reset: () => req<any>('/api/cdc/reset', { method: 'POST' }),
+  },
 }

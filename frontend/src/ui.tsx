@@ -18,6 +18,52 @@ export const Panel = ({ title, kicker, right, children, glow, pad = true, style 
   </section>
 )
 
+export interface TabItem<T extends string = string> {
+  id: T
+  label: ReactNode
+  icon?: string
+  badge?: ReactNode
+}
+
+export function Tabs<T extends string>({
+  items,
+  value,
+  onChange,
+  right,
+  style,
+}: {
+  items: TabItem<T>[]
+  value: T
+  onChange: (id: T) => void
+  right?: ReactNode
+  style?: CSSProperties
+}) {
+  return (
+    <div className="subtabs" role="tablist" style={style}>
+      <div className="subtabs-list">
+        {items.map(it => {
+          const active = it.id === value
+          return (
+            <button
+              key={it.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={'subtab' + (active ? ' on' : '')}
+              onClick={() => onChange(it.id)}
+            >
+              {it.icon && <Icon n={it.icon} style={{ fontSize: 17 }} />}
+              <span>{it.label}</span>
+              {it.badge !== undefined && it.badge !== null && <span className="subtab-badge">{it.badge}</span>}
+            </button>
+          )
+        })}
+      </div>
+      {right && <div className="row">{right}</div>}
+    </div>
+  )
+}
+
 export const Metric = ({ label, value, small, keyM, icon }: { label: string; value: ReactNode; small?: boolean; keyM?: boolean; icon?: string }) => (
   <div className={'metric' + (keyM ? ' key' : '')}>
     <div className="l">{icon && <Icon n={icon} style={{ fontSize: 15 }} />}{label}</div>
@@ -26,6 +72,10 @@ export const Metric = ({ label, value, small, keyM, icon }: { label: string; val
 )
 
 export const Sim = ({ children = 'simulated' }: { children?: ReactNode }) => <span className="sim" title="The mockup simulates this. The real app reads it from the database.">{children}</span>
+
+export const LiveBadge = ({ label = 'PostgreSQL live' }: { label?: string }) => (
+  <span className="live-pill mono"><span className="live-dot" />{label}</span>
+)
 
 export const Legend = () => (
   <div className="legend">

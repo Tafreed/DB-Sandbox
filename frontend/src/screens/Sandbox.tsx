@@ -7,7 +7,7 @@ import { DataView } from '../views/DataView'
 import { ExecPanel } from '../exec/ExecPanel'
 import { PlainWords } from '../exec/PlainWords'
 import { QueryEditor } from '../editor/QueryEditor'
-import { Icon, Legend, Panel } from '../ui'
+import { Icon, Legend, LiveBadge, Panel, ResultTable, Tabs } from '../ui'
 import type { EngineId } from '../types'
 
 export function EnginePicker() {
@@ -58,60 +58,146 @@ export function SandboxTop() {
 }
 
 export function Sandbox() {
-  const { engine, views, queries, setQuery, run, running, history, dataset, presets: allPresets, health } = useStore()
+  const { engine, views, queries, setQuery, run, running, history, dataset, presets: allPresets, health, steps, result, speed, setSpeed } = useStore()
+  const [inspectTab, setInspectTab] = useState<'plain' | 'plan'>('plain')
+  const [drawer, setDrawer] = useState<'examples' | 'history' | null>('examples')
   const lang = LANG[engine]
   const meta = info(engine)
   const validate = useCallback((t: string, signal?: AbortSignal) => api.validate(engine, t, signal), [engine])
+
   if (!lang) return <ComingSoon id={engine} />
   const h = health[engine] ?? 'loading'
   if (h !== 'ok') return <EngineDown id={engine} health={h} />
+
   const presets = allPresets[engine] ?? []
   const q = queries[engine] ?? presets[0]?.query ?? ''
   const doRun = (text: string, explain = false) => run(text, { explainOnly: explain })
+
   return (
     <div className="sandbox">
+      {/* Left column: Write query & inspect returned rows */}
       <div className="stack">
-        <Panel kicker={meta.type} title={`${meta.engine} · ${dataset[engine] === 'empty' ? 'empty sandbox' : 'shop'}`} right={<Legend />}>
-          <DataView data={views[engine]} />
-        </Panel>
-        <Panel kicker="query" title={{ sql: 'SQL', mongo: 'MongoDB shell', redis: 'Redis commands', cypher: 'Cypher' }[lang]} pad={false}
-          right={<span className="faint" style={{ fontSize: 12 }}>Autocomplete with <kbd>Ctrl</kbd> <kbd>Space</kbd> · hover for docs</span>}>
-          <div className="pb" style={{ paddingBottom: 10 }}>
-            <div className="row">
-              {presets.map(p => (
-                <button key={p.name} className="chip" disabled={running} title={p.blurb} onClick={() => { setQuery(engine, p.query); doRun(p.query) }}>
-                  <Icon n="play_arrow" style={{ fontSize: 16, color: 'var(--lilac)' }} />{p.name}
+        <Panel
+          kicker="query"
+          title={{ sql: 'SQL editor', mongo: 'MongoDB shell', redis: 'Redis commands', cypher: 'Cypher editor' }[lang]}
+          pad={false}
+          right={
+            <div className="row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className={'chip' + (drawer === 'examples' ? ' on' : '')}
+                onClick={() => setDrawer(d => (d === 'examples' ? null : 'examples'))}
+              >
+                <Icon n="auto_awesome_motion" style={{ fontSize: 15, color: 'var(--lilac)' }} />
+                Examples ({presets.length})
+              </button>
+              {history.length > 0 && (
+                <button
+                  type="button"
+                  className={'chip' + (drawer === 'history' ? ' on' : '')}
+                  onClick={() => setDrawer(d => (d === 'history' ? null : 'history'))}
+                >
+                  <Icon n="history" style={{ fontSize: 15 }} />
+                  Recent ({Math.min(history.length, 6)})
                 </button>
-              ))}
+              )}
             </div>
-          </div>
+          }
+        >
+          {drawer === 'examples' && presets.length > 0 && (
+            <div className="pb" style={{ paddingTop: 14, paddingBottom: 14, background: 'color-mix(in srgb, var(--panel2) 50%, transparent)' }}>
+              <div className="row" style={{ gap: 8 }}>
+                {presets.map(p => (
+                  <button
+                    key={p.name}
+                    className="chip"
+                    disabled={running}
+                    title={p.blurb}
+                    onClick={() => { setQuery(engine, p.query); doRun(p.query) }}
+                  >
+                    <Icon n="play_arrow" style={{ fontSize: 16, color: 'var(--lilac)' }} />{p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {drawer === 'history' && history.length > 0 && (
+            <div className="pb" style={{ paddingTop: 12, paddingBottom: 12, background: 'color-mix(in srgb, var(--panel2) 50%, transparent)' }}>
+              <div className="stack" style={{ gap: 4 }}>
+                {history.slice(0, 6).map(item => (
+                  <button
+                    key={item.at}
+                    className="ghost"
+                    style={{ justifyContent: 'flex-start', width: '100%', textAlign: 'left', padding: '6px 10px' }}
+                    onClick={() => { useStore.getState().setEngine(item.engine as EngineId); setQuery(item.engine, item.query); setDrawer(null) }}
+                  >
+                    <Icon n={item.ok ? 'check_circle' : 'error'} style={{ color: item.ok ? 'var(--mint)' : 'var(--coral)' }} />
+                    <span className="mono" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }}>{item.query.replace(/\s+/g, ' ')}</span>
+                    <span className="faint mono" style={{ fontSize: 11 }}>{info(item.engine).engine} · {item.ms.toFixed(2)} ms</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="editor-wrap">
-            <QueryEditor key={engine} path={`sandbox-${engine}`} lang={lang} value={q} onChange={v => setQuery(engine, v)} onRun={(t, ex) => !running && doRun(t, ex)} validate={validate} height={200} />
+            <QueryEditor key={engine} path={`sandbox-${engine}`} lang={lang} value={q} onChange={v => setQuery(engine, v)} onRun={(t, ex) => !running && doRun(t, ex)} validate={validate} height={220} />
           </div>
           <div className="edbar">
-            <button className="primary" disabled={running} onClick={() => doRun(q)}><Icon n="play_arrow" />Run</button>
+            <button className="primary" disabled={running} onClick={() => doRun(q)}><Icon n="play_arrow" />Run query</button>
             {lang === 'sql' && <button disabled={running} onClick={() => doRun(q, true)}><Icon n="account_tree" />Explain only</button>}
             <span className="grow" />
-            <span className="faint" style={{ fontSize: 12 }}><kbd>⌘/Ctrl</kbd> <kbd>Enter</kbd> run · select text to run part</span>
+            <span className="faint" style={{ fontSize: 12 }}><kbd>⌘/Ctrl</kbd> <kbd>Enter</kbd> run · <kbd>Ctrl</kbd> <kbd>Space</kbd> autocomplete</span>
           </div>
         </Panel>
-        {history.length > 0 && (
-          <Panel kicker="history" title="Recent queries">
-            <div className="stack" style={{ gap: 6 }}>
-              {history.slice(0, 6).map(h => (
-                <button key={h.at} className="ghost" style={{ justifyContent: 'flex-start', width: '100%', textAlign: 'left' }} onClick={() => { useStore.getState().setEngine(h.engine as EngineId); setQuery(h.engine, h.query) }}>
-                  <Icon n={h.ok ? 'check_circle' : 'error'} style={{ color: h.ok ? 'var(--mint)' : 'var(--coral)' }} />
-                  <span className="mono" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }}>{h.query.replace(/\s+/g, ' ')}</span>
-                  <span className="faint mono" style={{ fontSize: 11 }}>{info(h.engine).engine} · {h.ms.toFixed(2)} ms</span>
-                </button>
-              ))}
-            </div>
+
+        {result && (
+          <Panel
+            kicker="output"
+            title={`Query result · ${result.rows.length} row${result.rows.length === 1 ? '' : 's'}`}
+            pad
+          >
+            {result.rows.length ? <ResultTable columns={result.columns} rows={result.rows} /> : <div className="empty">0 rows returned</div>}
           </Panel>
         )}
+
+        <Panel
+          kicker="how it ran"
+          glow={running}
+          title={inspectTab === 'plain' ? 'In plain words' : 'Execution plan and timings'}
+          right={
+            <div className="row" style={{ gap: 8 }}>
+              <div className="seg">
+                <button type="button" className={inspectTab === 'plain' ? 'on' : ''} onClick={() => setInspectTab('plain')}>Plain words</button>
+                <button type="button" className={inspectTab === 'plan' ? 'on' : ''} onClick={() => setInspectTab('plan')}>
+                  Plan{steps.length ? ` (${steps.length})` : ''}
+                </button>
+              </div>
+              {inspectTab === 'plan' && (
+                <div className="seg" title="Replay speed">
+                  {[0.5, 1, 2, 4].map(x => <button key={x} type="button" className={speed === x ? 'on' : ''} onClick={() => setSpeed(x)}>{x}×</button>)}
+                </div>
+              )}
+            </div>
+          }
+        >
+          {inspectTab === 'plain' ? <PlainWords bare /> : <ExecPanel bare hideResult />}
+        </Panel>
       </div>
+
+      {/* Right column: Dedicated roomy database view to watch live scans, reads, writes, and locks */}
       <div className="stack">
-        <PlainWords />
-        <ExecPanel />
+        <Panel
+          kicker={meta.type}
+          title={`${meta.engine} · ${dataset[engine] === 'empty' ? 'empty sandbox' : 'shop data'}`}
+          right={
+            <div className="row">
+              {IS_LIVE && <LiveBadge label={`${meta.engine} live`} />}
+              <Legend />
+            </div>
+          }
+        >
+          <DataView data={views[engine]} />
+        </Panel>
       </div>
     </div>
   )

@@ -85,6 +85,7 @@ export const Legend = () => (
     <span><i style={{ background: 'var(--hl-update)' }} />updated</span>
     <span><i style={{ background: 'var(--hl-delete)' }} />deleted</span>
     <span><i style={{ background: 'var(--hl-lock)', boxShadow: 'inset 3px 0 0 var(--coral)' }} />locked</span>
+    <span><Icon n="trending_flat" style={{ fontSize: 15, color: 'var(--lilac)' }} />link</span>
   </div>
 )
 

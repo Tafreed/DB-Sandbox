@@ -18,6 +18,13 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-10 · Gemini (session 3):**
+  - Added animated SVG directional link arrows during query execution across `DataView.tsx`, `ExecPanel.tsx`, `ui.tsx`, and `styles.css`:
+    - SQL tables: live curved Bezier arrows connecting touched foreign-key cells (`orders.cust_id` → `customers.id`, `orders.prod_id` → `products.id`) and index badges (`Index Scan`) to matched rows, automatically revealing multi-table views during joins and FK checks.
+    - MongoDB docs: animated arrows from `IXSCAN` index badges to matched documents and cross-collection `orders.items[].sku` → `products.sku` links.
+    - Neo4j graph: colored directional arrowheads (including bidirectional `FRIEND` markers) and animated traversal flow dashes along active edges.
+    - Redis keyspace & Execution plan: active key pointer arrows, sequential multi-key flow arcs, and vertical step-to-step connector arrows in `ExecPanel`.
+  - Stopped all background dev servers and `core` Docker containers cleanly per user request.
 - **2026-12-10 · Gemini (session 2):**
   - Wired the remaining 4 labs and practice screens to real database containers in `VITE_BACKEND=live` mode:
     - `backend/app/index_lab.py` + `IndexLab.tsx`: real `generate_series(1, N)` up to 1M rows, B-tree `CREATE`/`DROP INDEX`, real `EXPLAIN (ANALYZE, BUFFERS)`, and measured single-row `INSERT` cost.

@@ -107,6 +107,16 @@ select, input[type='text'] { font-family: inherit; font-size: 13.5px; color: var
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 
+/* animated link arrows during query execution */
+.link-stage { position: relative; }
+.link-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; overflow: visible; }
+@keyframes arrow-dash-flow { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.link-flow { stroke-dasharray: 7 5; animation: arrow-dash-flow .6s linear infinite; }
+.link-tag { font-family: var(--mono); font-size: 10px; fill: var(--ink); }
+.step-conn { display: flex; align-items: center; padding-left: 16px; height: 14px; color: var(--line2); transition: color .2s; }
+.step-conn.on { color: var(--lilac); }
+.kv-ptr { display: inline-flex; align-items: center; color: var(--lilac); margin-right: 6px; vertical-align: middle; }
+
 /* tables view */
 .tgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .tcard { border: 1px solid var(--line); border-radius: 13px; background: var(--panel2); overflow: hidden; min-width: 0; }

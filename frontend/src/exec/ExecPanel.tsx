@@ -16,17 +16,24 @@ export function ExecPanel({ bare = false, hideResult = false }: { bare?: boolean
         <Metric icon="lock" label="Locks" small value={metrics ? metrics.locks : running ? '…' : '—'} />
       </div>
       {steps.length === 0 && !error && <div className="empty">Run a query to watch each step of the plan.<br /><span className="faint">Ctrl/Cmd + Enter runs · add Shift to explain only</span></div>}
-      <ol className="steps">
+      <ol className="steps" style={{ gap: 2 }}>
         {steps.map((s, i) => (
-          <li key={i} className={'step ' + s.state}>
-            <span className="n">{String(i + 1).padStart(2, '0')}</span>
-            <div>
-              <div className="lbl">{s.label}</div>
-              {s.detail && <div className="det">{s.detail}</div>}
-            </div>
-            <span className="t">{s.state === 'cur' ? '…' : fmtMs(s.ms)}</span>
-            {s.state === 'done' && total > 0 && <div className="bar"><i style={{ width: `${Math.max(2, (s.ms / total) * 100)}%` }} /></div>}
-          </li>
+          <div key={i} style={{ display: 'contents' }}>
+            {i > 0 && (
+              <div className={'step-conn' + (s.state === 'cur' || s.state === 'done' ? ' on' : '')} aria-hidden="true">
+                <Icon n="south" style={{ fontSize: 14 }} />
+              </div>
+            )}
+            <li className={'step ' + s.state}>
+              <span className="n">{String(i + 1).padStart(2, '0')}</span>
+              <div>
+                <div className="lbl">{s.label}</div>
+                {s.detail && <div className="det">{s.detail}</div>}
+              </div>
+              <span className="t">{s.state === 'cur' ? '…' : fmtMs(s.ms)}</span>
+              {s.state === 'done' && total > 0 && <div className="bar"><i style={{ width: `${Math.max(2, (s.ms / total) * 100)}%` }} /></div>}
+            </li>
+          </div>
         ))}
       </ol>
       {error && <div className="errbox" style={{ marginTop: 12 }}><Icon n="error" /><span>{error}</span></div>}

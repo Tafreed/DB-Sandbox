@@ -1,4 +1,27 @@
-# Handoff: where things stand (2026-12-10)
+# Handoff: where things stand
+
+This file is shared by every agent working on the project (Claude Code and Gemini in Antigravity). It is the only place that state crosses between them. Neither agent can see the other's memory or chats.
+
+## Protocol (both agents)
+1. **Start:**
+   - Read `AGENTS.md`, then this file.
+   - Run `git status` and `git log --oneline -5`.
+   - Uncommitted changes you didn't make belong to the other agent or a parallel session. Leave them alone unless the log says they're finished.
+2. **While working:**
+   - Don't edit files listed under "In progress" below.
+   - Keep the contract (`backend/app/contract.py` ↔ `frontend/src/types.ts`) in sync.
+   - Before stopping, run the checks: `cd frontend && npx tsc --noEmit` and `cd backend && uv run pytest -q`.
+3. **Stop** (do this before credits run out, not after):
+   - Add one entry at the top of the Session log below: date, agent, what changed, what's unfinished.
+   - Update "In progress" and "Next".
+   - Commit everything you changed with a message starting `[claude]` or `[gemini]`.
+4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
+
+## Session log (newest first)
+- **2026-12-10 · Claude:**
+  - Built the mock UI, the Learn tab and the backend foundation (commit `945f14a`).
+  - Started 5 parallel Claude sessions for the real backend (see "In progress"). They write without committing, so their work shows up as uncommitted changes.
+  - Moved the project guide to `AGENTS.md`, shared with Gemini.
 
 ## Done
 - **Milestone 0: the mock web app** (`frontend/`) is complete and works with no backend:
@@ -25,14 +48,17 @@ They all work in this same folder, each only in its own files, and commit nothin
 | Concurrency backend | `backend/app/concurrency.py`, `backend/tests/test_concurrency.py` | Real T1/T2 Postgres sessions with step/commit/rollback, lock waits read from `pg_locks`/`pg_blocking_pids`, and deadlock and serialization errors from Postgres itself. The isolation matrix reproduces with real runs. |
 | Frontend live mode | `frontend/src/data/api.ts`, new `frontend/src/data/live.ts`, plus the minimal store and editor changes that async needs | `VITE_BACKEND=live` runs the Sandbox against the API. Validation and intellisense use live data. Mock mode and `npm run build:single` still work. |
 
-To see their state, check each session in the sidebar, or run `git status` / `ls backend/app/adapters`.
+To see their state:
+- **Claude:** check each session in the sidebar.
+- **Any agent:** run `git status` and `ls backend/app/adapters`. A file is finished when a log entry says so, or when its tests pass.
+- **Gemini:** if these sessions have clearly stopped (no changes for a long time) and their work is incomplete, take over the unfinished pieces using the "Done when" column, and say so in the log.
 
 ## Next, after the sessions land
 1. **Integration pass:**
    - Run `docker compose --profile core up -d --wait`, then `uv run pytest`.
    - Run the UI in live mode and click every preset on every engine.
    - Make the Concurrency and Isolation screens use the live `/api/concurrency` endpoints when `VITE_BACKEND=live`.
-2. **First git commit.** The repo has no commits yet; ask the user first.
+2. Commit the finished session work, following the protocol.
 3. **Labs on real engines:**
    - Index lab: scale slider with real `generate_series` data.
    - MVCC: real `xmin`/`xmax`/`ctid` + `pageinspect`.

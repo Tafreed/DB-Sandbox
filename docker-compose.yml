@@ -1,0 +1,63 @@
+# Real engines for DB Sandbox. Start the MVP set with:
+#   docker compose --profile core up -d
+# Host ports are non-standard so they never clash with databases you already run.
+# Memory is capped so the whole core set stays around 2-2.5 GB.
+
+services:
+  postgres:
+    profiles: [core]
+    image: postgres:17
+    environment:
+      POSTGRES_USER: sandbox
+      POSTGRES_PASSWORD: sandbox
+      POSTGRES_DB: sandbox
+    # wal_level=logical enables the CDC lab (logical decoding / Debezium later).
+    command: >
+      postgres -c wal_level=logical -c max_replication_slots=8 -c max_wal_senders=8
+      -c shared_buffers=128MB -c track_io_timing=on
+    ports: ["54320:5432"]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sandbox"]
+      interval: 3s
+      retries: 20
+
+  mongo:
+    profiles: [core]
+    image: mongo:8.0
+    # Single-node replica set: needed for change streams and multi-document transactions.
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    ports: ["27018:27017"]
+    mem_limit: 700m
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0', members:[{_id:0, host:'localhost:27017'}]}).ok }"]
+      interval: 3s
+      retries: 30
+
+  redis:
+    profiles: [core]
+    image: redis:7.4
+    # Keyspace notifications feed the write highlights and the CDC lab.
+    command: ["redis-server", "--notify-keyspace-events", "KEA", "--appendonly", "yes", "--slowlog-log-slower-than", "0"]
+    ports: ["63790:6379"]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  neo4j:
+    profiles: [core]
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: neo4j/sandboxpass
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    ports: ["7475:7474", "7688:7687"]
+    mem_limit: 1200m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null || exit 1"]
+      interval: 5s
+      retries: 30

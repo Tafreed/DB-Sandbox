@@ -35,10 +35,6 @@ Six of the ten types in the Learn tab still show "coming". Their preview text an
 - **Open decisions:** storyline A, B or C (see `docs/video/STORYLINES.md`; A is recommended), and narrated or music only.
 - **When done:** add each film to `LANG_VIDEOS` in `content.ts`, with chapter times. The Learn tab already shows a placeholder and the chapter list.
 
-### AI tutor (removed 2026-12-11)
-- Gemini removed the tutor from Challenges, the Sandbox and the backend in `565f6d4`. It explained a query or a run and gave hints, using the Anthropic API on the backend, with a rule-based fallback.
-- **If revived:** restore it from git history (`backend/app/tutor.py` and its UI before `565f6d4`) and use the current recommended Claude model. The API key stays on the backend, never in the browser.
-
 ## Quality
 
 ### Backend test suite (parked 2026-12-10)

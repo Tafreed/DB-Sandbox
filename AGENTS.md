@@ -76,6 +76,7 @@ The engine ids are `pg | mongo | redis | neo`, the same ids the frontend uses.
   - Monaco is bundled locally.
   - `vite.config.ts` defines `process.env.FENGARICONF` for Lua.
   - `scripts/fix-single.mjs` escapes U+FFFD, which the artifact host rejects.
+- **Commits:** Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`; optional scope, e.g. `feat(tutor):`). No `Co-Authored-By` or other attribution lines, and no agent tags.
 - **UI copy:** sentence case, plain words, no exclamation marks. The theme comes from the video: ground #07060B → #1B0D25, lilac #C19BFF, violet #A76AFF, mint #49C5AA, coral #FF735C, Outfit + IBM Plex Mono.
 
 ## Published preview

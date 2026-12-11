@@ -14,7 +14,7 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 3. **Stop** (do this before credits run out, not after):
    - Add one entry at the top of the Session log below: date, agent, what changed, what's unfinished.
    - Update "In progress" and "Next".
-   - Commit everything you changed with a message starting `[claude]` or `[gemini]`.
+   - Commit everything you changed using a Conventional Commits message (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`, `style:`, `perf:`, with an optional scope such as `feat(tutor):`). Add no `Co-Authored-By` or other attribution lines, and no agent tags. Which agent did the work goes in the session log, not in commits.
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
@@ -56,7 +56,7 @@ This file is shared by every agent working on the project (Claude Code and Gemin
   - Wired `frontend/src/screens/Concurrency.tsx`, `frontend/src/screens/Isolation.tsx`, and `frontend/src/data/live.ts` to `/api/concurrency` when `VITE_BACKEND=live`, keeping mock mode and `npm run build:single` intact.
   - Parked the backend `pytest` test suite in `docs/BACKLOG.md` per user request.
 - **2026-12-10 · Claude:**
-  - Built the mock UI, the Learn tab and the backend foundation (commit `945f14a`).
+  - Built the mock UI, the Learn tab and the backend foundation (commit `1e40244`).
   - Started 5 parallel Claude sessions for the real backend (see "In progress"). They write without committing, so their work shows up as uncommitted changes.
   - Moved the project guide to `AGENTS.md`, shared with Gemini.
 

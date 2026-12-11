@@ -18,6 +18,13 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (verification of live engines):**
+  - Five parallel Claude sessions (Postgres, MongoDB + Redis, Neo4j adapters, live frontend, concurrency backend) are finished. Their work is all committed on `master` (`728016f`, `cc3cb48`, `83e7986`), so there are no branches or worktrees to merge.
+  - Checked against the live containers in throwaway sandboxes, since dropped:
+    - Every Postgres, MongoDB and Redis preset and every runnable Learn example runs. The only errors are the two that are meant to fail ('Break a constraint' and 'Delete a customer').
+    - Concurrency and isolation (`/api/concurrency`) match PostgreSQL's documented behaviour: FOR UPDATE wait and resume, deadlock, lost update at REPEATABLE READ, write skew, and all 15 matrix cells.
+  - Gotcha: a client of `/api/concurrency` must keep one event loop across requests (for example `with TestClient(app)`). Otherwise a waiting statement's background task dies and the `resumed` line never appears.
+  - Three problems found and not fixed yet; they're under "Next".
 - **2026-12-11 · Claude (SCSS modules):**
   - Replaced the single `frontend/src/styles.css` and all inline `style={{}}` with SCSS modules (Vite + `sass-embedded`). Markup stays in `.tsx`; every component or screen with its own look has a `Name.module.scss` beside it, imported as `css`.
   - Shared styles live in `frontend/src/styles/`: `_tokens.scss` (theme variables and the `[data-palette]` sets), `_base.scss` (reset, buttons, inputs), `_primitives.scss` (classes used everywhere: `row`, `stack`, `panel`, `chip`, `seg`, `dot`, `hbar`, `logl`, `note`, `empty`, `tpill`, `t-mint` and so on). `global.scss` pulls them in from `main.tsx`.
@@ -105,11 +112,18 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 None.
 
 ## Next
-1. **AI tutor credentials (user):** run `ant auth login`, or put `ANTHROPIC_API_KEY=...` in `backend/.env` (gitignored), then restart the API. `GET /api/tutor/status` should then report `available: true`. Try "Explain my query" in Challenges with `VITE_BACKEND=live`.
-2. **Optional:** use the tutor in the Sandbox too (an "Explain this run" button next to the plan).
-3. **Parked in `docs/BACKLOG.md`:** backend live test suite, query-language video series, replication and sharding labs, phase 2 and 3 engines.
+1. **Fix made-up timings in `backend/app/adapters/postgres.py`** (breaks the "real timings" rule):
+   - Failed writes use fixed step times: 'Parse and plan' is always 0.04 ms (around line 1390), and the other failure steps are 0.02 or 0.03 ms (around lines 1400–1410). Show the failed statement's measured time on the failure step instead.
+   - Lock (25%), each index insert (15%) and the CREATE INDEX scan (35%) get a fixed share of a real measured time. BEGIN, COMMIT and ROLLBACK are hard-coded to 0.005 ms.
+   - Fix: steps that Postgres doesn't time on their own show 0 ms, with a detail that they're timed with the next step.
+2. **Narration gap:** the MongoDB step `Round trip to the server` has no pattern in `frontend/src/exec/narrate.ts`. Add one.
+3. **Leftover Redis key:** `redis_kv.py` leaves an `sb:{sandbox}:__init__` key after `reset(..., 'empty')`. Remove it, or hide it from `data()`.
+4. **AI tutor credentials (user):** run `ant auth login`, or put `ANTHROPIC_API_KEY=...` in `backend/.env` (gitignored), then restart the API. `GET /api/tutor/status` should then report `available: true`. Try "Explain my query" in Challenges with `VITE_BACKEND=live`.
+5. **Optional:** use the tutor in the Sandbox too (an "Explain this run" button next to the plan).
+6. **Parked in `docs/BACKLOG.md`:** backend live test suite, query-language video series, replication and sharding labs, phase 2 and 3 engines.
 
 ## Gotchas learned so far
+- **Styling:** SCSS modules only (see AGENTS.md). No inline `style={{}}` except data values passed through `cssVars()`.
 - **CSS class names:** Monaco uses `.main` inside its suggest widget, so never name a global CSS class `.main`.
 - **fengari:** the Node build breaks in browsers. Use `fengari-web`, plus `define process.env.FENGARICONF` in vite.config.ts.
 - **Vite scanning:** Vite scanned `dist-single/index.html` for deps. `optimizeDeps.entries: ['index.html']` fixes it.

@@ -18,6 +18,12 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (palettes):**
+  - Added 6 dark color palettes: Violet night (default), Midnight, Graphite, Forest terminal, Ember and Polar.
+    - They live as `[data-palette]` CSS variable sets at the end of `frontend/src/styles.css`. Add a new one by overriding the same `--bg*`, `--panel*`, `--ink/--muted/--faint`, `--line*` and accent variables.
+    - The picker is in the sidebar footer (`PalettePicker` in `App.tsx`). The choice is saved in localStorage as `dbs-palette` (store: `palette`, `setPalette`).
+    - `applyPalette()` in `editor/monaco.ts` builds a matching Monaco theme from the CSS variables.
+  - Added a sidebar edge handle (shows on hover) as a second way to collapse, besides the logo button and ⌘/Ctrl B.
 - **2026-12-11 · Claude (links in other databases):**
   - MongoDB: collections now show side by side as columns (orders, then products). Orders link to products by `items[].sku` with dashed "reference" connectors, for touched orders. Nested lists of small objects render on one line.
   - Redis: a value that exactly names another key is drawn as a dashed reference. The seed now has `session:ana` → `user:1` → `cart:ana` and `user:2` → `cart:ben`; this changed in the mock (`redis.ts`) and the backend (`redis_kv.py`), and an existing live sandbox needs Reset to pick it up. There's a new example, "Follow references", and the narration explains that each hop is its own round trip.

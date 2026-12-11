@@ -11,6 +11,8 @@ interface State {
   screen: Screen
   engine: EngineId
   theme: 'dark' | 'light'
+  palette: Palette
+  setPalette(p: Palette): void
   dataset: Record<EngineId, 'seeded' | 'empty'>
   views: Partial<Record<EngineId, EngineData>>
   presets: Partial<Record<EngineId, Preset[]>>
@@ -44,12 +46,16 @@ interface State {
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 export const hlKey = (target: string, id: string | number) => `${target}|${id}`
 
+export type Palette = 'violet' | 'midnight' | 'graphite' | 'forest' | 'ember' | 'polar'
+export const initialPalette = (): Palette => { try { return (localStorage.getItem('dbs-palette') as Palette) || 'violet' } catch { return 'violet' } }
 const initialTheme = (() => { try { return (localStorage.getItem('dbs-theme') as 'dark' | 'light') || 'dark' } catch { return 'dark' } })()
 
 export const useStore = create<State>((set, get) => ({
   screen: 'sandbox',
   engine: 'pg',
   theme: initialTheme,
+  palette: initialPalette(),
+  setPalette: palette => { try { localStorage.setItem('dbs-palette', palette) } catch {} set({ palette }) },
   dataset: { pg: 'seeded', mongo: 'seeded', redis: 'seeded', neo: 'seeded' } as any,
   ...api.initial(),
   healthMsg: {},

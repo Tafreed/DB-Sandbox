@@ -30,6 +30,31 @@ const base = (dark: boolean): monaco.editor.IStandaloneThemeData => ({
     : { 'editor.background': '#FFFFFF', 'editor.lineHighlightBackground': '#F6F2FB', 'editorCursor.foreground': '#6A3FD0', 'editor.selectionBackground': '#6A3FD033' },
 })
 
+/** Apply a palette to <html> and (re)define its matching dark editor theme. Returns the editor theme name. */
+export function applyPalette(palette: string): string {
+  document.documentElement.dataset.palette = palette
+  const cs = getComputedStyle(document.documentElement)
+  const hex = (n: string, fb: string) => { const v = cs.getPropertyValue(n).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v.slice(1).toUpperCase() : fb }
+  const c = { bg: hex('--panel', '120D1A'), bg2: hex('--panel2', '191224'), bg3: hex('--panel3', '221833'), ink: hex('--ink', 'F0F4F3'), faint: hex('--faint', '8E839E'), accent: hex('--lilac', 'C19BFF'), primary: hex('--violet', 'A76AFF'), mint: hex('--mint', '49C5AA'), gold: hex('--gold', 'E3B341'), sky: hex('--sky', '9BC1F0') }
+  const name = `dbs-dark-${palette}`
+  monaco.editor.defineTheme(name, {
+    base: 'vs-dark', inherit: true,
+    rules: [
+      { token: 'keyword', foreground: c.accent }, { token: 'operator', foreground: c.accent },
+      { token: 'string', foreground: c.mint }, { token: 'number', foreground: c.gold },
+      { token: 'type', foreground: c.sky }, { token: 'predefined', foreground: c.sky },
+      { token: 'comment', foreground: c.faint, fontStyle: 'italic' }, { token: 'identifier', foreground: c.ink },
+    ],
+    colors: {
+      'editor.background': `#${c.bg}`, 'editor.lineHighlightBackground': `#${c.bg2}`, 'editorLineNumber.foreground': `#${c.faint}`,
+      'editorCursor.foreground': `#${c.accent}`, 'editor.selectionBackground': `#${c.primary}44`,
+      'editorSuggestWidget.background': `#${c.bg2}`, 'editorSuggestWidget.border': `#${c.bg3}`, 'editorSuggestWidget.selectedBackground': `#${c.bg3}`,
+      'editorHoverWidget.background': `#${c.bg2}`, 'editorHoverWidget.border': `#${c.bg3}`, 'editorWidget.background': `#${c.bg2}`,
+    },
+  })
+  return name
+}
+
 let done = false
 export function setupMonaco() {
   if (done) return monaco
@@ -97,6 +122,7 @@ export function setupMonaco() {
   monaco.languages.setLanguageConfiguration('cypher', { brackets: [['(', ')'], ['[', ']'], ['{', '}']], autoClosingPairs: [{ open: '(', close: ')' }, { open: '[', close: ']' }, { open: '{', close: '}' }, { open: '"', close: '"' }] })
 
   registerIntellisense(monaco)
+  try { applyPalette(localStorage.getItem('dbs-palette') || 'violet') } catch { applyPalette('violet') }
   return monaco
 }
 export { monaco }

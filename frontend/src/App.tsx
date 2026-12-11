@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { useStore, type Screen } from './store'
+import { useEffect, useRef, useState } from 'react'
+import { useStore, type Palette, type Screen } from './store'
+import { applyPalette, monaco } from './editor/monaco'
 import { BACKEND_MODE, IS_LIVE } from './data/api'
 import { API_URL } from './data/live'
 import { Icon } from './ui'
@@ -33,12 +34,55 @@ const all = NAV.flatMap(g => g.items)
 // The in-browser SQL/Mongo/Cypher engines compile code with new Function. Some
 // hosts forbid that; say so instead of failing quietly.
 const evalOk = (() => { try { return new Function('return 1')() === 1 } catch { return false } })()
+const PALETTES: { id: Palette; name: string; note: string; sw: string[] }[] = [
+  { id: 'violet', name: 'Violet night', note: 'The video look: deep plum, lilac', sw: ['#1b0d25', '#a76aff', '#c19bff', '#49c5aa', '#ff735c'] },
+  { id: 'midnight', name: 'Midnight', note: 'Navy and electric blue', sw: ['#0e1a30', '#4c8dff', '#8fb8ff', '#38d1b0', '#ff7b6b'] },
+  { id: 'graphite', name: 'Graphite', note: 'Neutral charcoal, amber accent', sw: ['#17171a', '#e0981a', '#f5b544', '#4cc38a', '#ff6b5b'] },
+  { id: 'forest', name: 'Forest terminal', note: 'Deep green, mint accent', sw: ['#0c2218', '#1fbf86', '#6ee7b7', '#5eead4', '#ff7a66'] },
+  { id: 'ember', name: 'Ember', note: 'Warm brown-black, orange', sw: ['#23120c', '#ff7a45', '#ffb38a', '#59c9a5', '#ff5f6d'] },
+  { id: 'polar', name: 'Polar', note: 'Soft slate, frosty blue', sw: ['#262c37', '#5e81ac', '#88c0d0', '#a3be8c', '#d0707a'] },
+]
+
+function PalettePicker({ collapsed }: { collapsed: boolean }) {
+  const { palette, setPalette, theme } = useStore()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const f = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', f)
+    return () => document.removeEventListener('mousedown', f)
+  }, [])
+  const cur = PALETTES.find(p => p.id === palette) ?? PALETTES[0]
+  return (
+    <div className="pal-wrap" ref={ref}>
+      <button className="ghost" onClick={() => setOpen(o => !o)} style={{ justifyContent: 'flex-start', width: '100%' }} title="Color palette" aria-expanded={open}>
+        <Icon n="palette" /><span className="nav-l">{cur.name}</span>
+      </button>
+      {open && (
+        <div className="pal-pop" role="listbox" aria-label="Color palette">
+          {theme === 'light' && <div className="faint" style={{ fontSize: 12, padding: '4px 8px 6px' }}>Palettes apply to the dark theme.</div>}
+          {PALETTES.map(p => (
+            <button key={p.id} role="option" aria-selected={p.id === palette} className={'pal-item' + (p.id === palette ? ' on' : '')} onClick={() => setPalette(p.id)}>
+              <span className="pal-sw">{p.sw.map(c => <i key={c} style={{ background: c }} />)}</span>
+              <span style={{ textAlign: 'left' }}><b style={{ fontSize: 13, display: 'block' }}>{p.name}</b><small className="faint" style={{ fontSize: 11.5 }}>{p.note}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 const loadCollapsed = () => { try { return localStorage.getItem('dbs-side') === 'collapsed' } catch { return false } }
 
 export function App() {
-  const { screen, setScreen, theme, toggleTheme } = useStore()
+  const { screen, setScreen, theme, toggleTheme, palette } = useStore()
   const [collapsed, setCollapsed] = useState(loadCollapsed)
-  useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    const name = applyPalette(palette) // re-read the CSS variables for the editor theme
+    monaco.editor.setTheme(theme === 'dark' ? name : 'dbs-light')
+  }, [theme, palette])
   useEffect(() => { try { localStorage.setItem('dbs-side', collapsed ? 'collapsed' : 'open') } catch {} }, [collapsed])
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 'b' && !(e.target as HTMLElement)?.closest?.('.monaco-editor')) { e.preventDefault(); setCollapsed(c => !c) } }
@@ -69,9 +113,13 @@ export function App() {
         ))}
         <div className="side-foot">
           <span className="badge" title={IS_LIVE ? `Queries run on real engines through the API at ${API_URL}.` : 'All engines run in your browser. The FastAPI backend replaces this later.'}><span className="dot" /><span className="nav-l">{BACKEND_MODE === 'mock' ? 'mock backend' : 'live backend'}</span></span>
+          <PalettePicker collapsed={collapsed} />
           <button className="ghost" onClick={toggleTheme} style={{ justifyContent: 'flex-start' }} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}><Icon n={theme === 'dark' ? 'light_mode' : 'dark_mode'} /><span className="nav-l">{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span></button>
         </div>
       </nav>
+      <button className="side-handle" onClick={() => setCollapsed(c => !c)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (⌘/Ctrl B)`}>
+        <Icon n={collapsed ? 'chevron_right' : 'chevron_left'} style={{ fontSize: 18 }} />
+      </button>
       <main className="app-main">
         <header className="top">
           <div className="top-inner">

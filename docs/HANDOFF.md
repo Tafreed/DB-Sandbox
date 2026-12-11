@@ -14,10 +14,13 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 3. **Stop** (do this before credits run out, not after):
    - Add one entry at the top of the Session log below: date, agent, what changed, what's unfinished.
    - Update "In progress" and "Next".
-   - Commit everything you changed using a Conventional Commits message (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`, `style:`, `perf:`, with an optional scope such as `feat(tutor):`). Add no `Co-Authored-By` or other attribution lines, and no agent tags. Which agent did the work goes in the session log, not in commits.
+   - Commit everything you changed using a Conventional Commits message (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`, `style:`, `perf:`, with an optional scope such as `feat(sandbox):`). Add no `Co-Authored-By` or other attribution lines, and no agent tags. Which agent did the work goes in the session log, not in commits.
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (remove tutor):**
+  - Removed the tutor entirely at the user's request: deleted `backend/app/tutor.py` and its router registration, dropped the `anthropic` dependency (`pyproject.toml`, `uv.lock`), removed `live.tutor` from `frontend/src/data/live.ts`, the Sandbox "Explain this run" button (and `lastEvents`/`lastQuery` in the store), and the Challenges "Explain my query" button and rule-based explainer. Challenges keep hints, check and "Show solution".
+  - Updated `AGENTS.md` and `README.md` to match.
 - **2026-12-11 · Gemini:**
   - Fixed the three live-engine verification issues and wired the Sandbox tutor:
     - `backend/app/adapters/postgres.py`: removed all hardcoded timings, floors and percentage splits. Sub-steps that PostgreSQL doesn't time separately (`Lock`, `Insert into index`, `CREATE INDEX` key scan, untimed FK checks, and single-statement `BEGIN`/`COMMIT`/`ROLLBACK` notices) now report `0` ms with a detail pointing to the measured step that includes them; failed writes report the failed statement's real measured time on the failing constraint step.
@@ -101,7 +104,7 @@ This file is shared by every agent working on the project (Claude Code and Gemin
   - Learn tab (video clips per database type, examples for 10 query languages)
   - Sandbox (4 engines, Monaco autocomplete and diagnostics, "In plain words" narration, Redis Lua)
   - Labs: concurrency, isolation, index, MVCC, crash/recovery, CDC
-  - Challenges with a tutor, and engine compare
+  - Challenges with hints, and engine compare
   - Published privately at https://claude.ai/artifact/DkHo4fMJHAaRwni7KtizSm
 - **Backend foundation** (`backend/`):
   - `app/contract.py` (ExecEvent models + EngineAdapter protocol)
@@ -119,9 +122,8 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 None.
 
 ## Next
-1. **AI tutor credentials (user):** run `ant auth login`, or put `ANTHROPIC_API_KEY=...` in `backend/.env` (gitignored), then restart the API. `GET /api/tutor/status` should then report `available: true`. Try "Explain my query" in Challenges or "Explain this run" in the Sandbox with `VITE_BACKEND=live`.
-2. **(Claude: republish the artifact)** to include the narration and Sandbox tutor updates in the hosted single-file preview.
-3. **Parked in `docs/BACKLOG.md`:** backend live test suite, query-language video series, replication and sharding labs, phase 2 and 3 engines.
+1. **(Claude: republish the artifact)** to include the latest narration fixes and the tutor removal in the hosted single-file preview.
+2. **Parked in `docs/BACKLOG.md`:** backend live test suite, query-language video series, replication and sharding labs, phase 2 and 3 engines.
 
 ## Gotchas learned so far
 - **Styling:** SCSS modules only (see AGENTS.md). No inline `style={{}}` except data values passed through `cssVars()`.

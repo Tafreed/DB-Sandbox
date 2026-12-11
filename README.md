@@ -8,7 +8,7 @@ A hands-on learning app for database internals and query languages. Run queries 
 - **Sandbox** — Interactive workbench for **PostgreSQL**, **MongoDB**, **Redis** (including Lua scripting), and **Neo4j**:
   - Live data stage showing scanned, read, inserted, updated, deleted, and locked records with foreign-key and reference connectors.
   - Monaco editor with engine-specific autocomplete, hover info, and live validation squiggles.
-  - Tabbed inspection: **In plain words**, **Plan and timings** (with adjustable replay speed), **Result**, and an **Explain this run** tutor.
+  - Tabbed inspection: **In plain words**, **Plan and timings** (with adjustable replay speed), and **Result**.
 - **Interactive labs**
   - **Concurrency** — Side-by-side transactions (`T1` / `T2`) showing `SELECT ... FOR UPDATE`, lock waits, and deadlocks.
   - **Isolation** — Full anomaly matrix across `READ COMMITTED`, `REPEATABLE READ`, and `SERIALIZABLE`.
@@ -16,7 +16,7 @@ A hands-on learning app for database internals and query languages. Run queries 
   - **MVCC** — Inspect PostgreSQL heap tuples, transaction snapshots, and `VACUUM`.
   - **Crash & recovery** — Track WAL insert/flush LSNs, checkpoints, and real container crash recovery.
   - **CDC** — PostgreSQL logical replication slots, `ROLLBACK` vs WAL behavior, and streaming through Redis Streams into MongoDB.
-- **Challenges & Compare** — Guided practice challenges with an AI/rule-based tutor (**Explain my query**) and side-by-side comparisons across engines.
+- **Challenges & Compare** — Auto-checked practice challenges with hints, and side-by-side comparisons across engines.
 - **Themes** — 6 dark color palettes and a light mode toggle.
 
 ## Quick start
@@ -70,18 +70,6 @@ To stop the containers when you're done:
 docker compose --profile core down
 ```
 
-## Optional: AI tutor
-
-**Explain my query** (Challenges) and **Explain this run** (Sandbox) call Claude via `/api/tutor/explain` when running in live mode. Without credentials, the UI automatically falls back to its built-in rule-based explanations.
-
-To enable live Claude responses, either run `ant auth login` or create `backend/.env` (gitignored):
-
-```env
-ANTHROPIC_API_KEY=sk-ant-...
-```
-
-Then restart the backend server. You can verify status at `GET http://localhost:8000/api/tutor/status`.
-
 ## Project structure
 
 ```text
@@ -93,7 +81,7 @@ frontend/              React 18 + Vite + TypeScript + SCSS modules
 backend/               FastAPI + Python 3.12 (uv)
   app/contract.py      Shared ExecEvent wire contract (mirrors frontend/src/types.ts)
   app/adapters/        Real engine adapters: postgres.py, mongo.py, redis_kv.py, neo4j_graph.py
-  app/                 Lab routers (concurrency, index_lab, mvcc, durability, cdc) and tutor.py
+  app/                 Lab routers (concurrency, index_lab, mvcc, durability, cdc)
 docker-compose.yml     Core 4-engine container stack with capped memory
 docs/                  HANDOFF.md (project status) and BACKLOG.md (parked ideas)
 ```

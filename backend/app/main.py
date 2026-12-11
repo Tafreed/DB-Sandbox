@@ -46,7 +46,7 @@ app.add_middleware(
 )
 
 # Optional feature routers (built in parallel). Each module exposes `router` (an APIRouter under /api/...).
-for _name in ("concurrency", "cdc", "index_lab", "mvcc", "durability", "tutor"):
+for _name in ("concurrency", "cdc", "index_lab", "mvcc", "durability"):
     try:
         app.include_router(importlib.import_module(f"app.{_name}").router)
     except ModuleNotFoundError as _e:

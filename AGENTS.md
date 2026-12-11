@@ -56,7 +56,6 @@ cd frontend && npm run build:single                              # single-file b
   - `/api/mvcc`
   - `/api/durability`
   - `/api/cdc`
-  - `/api/tutor`: AI tutor via the Anthropic SDK (`claude-opus-5-5`). It needs `ant auth login` or `ANTHROPIC_API_KEY` in `backend/.env`; without them it returns 503 and the UI uses the rule-based tutor.
 
 The engine ids are `pg | mongo | redis | neo`, the same ids the frontend uses.
 
@@ -77,7 +76,7 @@ The engine ids are `pg | mongo | redis | neo`, the same ids the frontend uses.
   - Monaco is bundled locally.
   - `vite.config.ts` defines `process.env.FENGARICONF` for Lua.
   - `scripts/fix-single.mjs` escapes U+FFFD, which the artifact host rejects.
-- **Commits:** Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`; optional scope, e.g. `feat(tutor):`). No `Co-Authored-By` or other attribution lines, and no agent tags.
+- **Commits:** Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`; optional scope, e.g. `feat(sandbox):`). No `Co-Authored-By` or other attribution lines, and no agent tags.
 - **Styling:** SCSS modules. Put a component's styles in `Name.module.scss` beside it (`import css from './Name.module.scss'`, camelCase class names). Shared classes go in `src/styles/_primitives.scss`. No inline `style={{}}` except data-driven values passed as CSS variables with `cssVars()` from `ui.tsx`.
 - **UI copy:** sentence case, plain words, no exclamation marks. The theme comes from the video: ground #07060B → #1B0D25, lilac #C19BFF, violet #A76AFF, mint #49C5AA, coral #FF735C, Outfit + IBM Plex Mono.
 

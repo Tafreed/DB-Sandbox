@@ -29,7 +29,7 @@ const NAV: { group: string; items: [Screen, string, string, string][] }[] = [
       ['cdc', 'Change data capture', 'conversion_path', 'Stream committed changes to other systems'],
     ],
   },
-  { group: 'Practice', items: [['challenges', 'Challenges', 'school', 'Auto-checked tasks with hints and a tutor'], ['compare', 'Compare engines', 'compare_arrows', 'The same question on four databases']] },
+  { group: 'Practice', items: [['challenges', 'Challenges', 'school', 'Auto-checked tasks with hints'], ['compare', 'Compare engines', 'compare_arrows', 'The same question on four databases']] },
 ]
 const all = NAV.flatMap(g => g.items)
 // The in-browser SQL/Mongo/Cypher engines compile code with new Function. Some

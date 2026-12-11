@@ -12,7 +12,6 @@ dependencies = [
   "redis>=5.2",
   "neo4j>=5.26",
   "json5>=0.9",
-  "anthropic>=1.0",
 ]
 
 [dependency-groups]

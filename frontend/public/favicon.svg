@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="DB Sandbox">
+  <title>DB Sandbox</title>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1B0D25"/><stop offset="1" stop-color="#07060B"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- "Data dune": a sand dune built from data cells; the grain lifted off the top is the one being queried -->
+  <g>
+    <rect x="80" y="360" width="40" height="40" rx="9" fill="#6E44B8"/><rect x="126" y="360" width="40" height="40" rx="9" fill="#6E44B8"/><rect x="172" y="360" width="40" height="40" rx="9" fill="#6E44B8"/><rect x="218" y="360" width="40" height="40" rx="9" fill="#6E44B8"/><rect x="264" y="360" width="40" height="40" rx="9" fill="#6E44B8"/><rect x="310" y="360" width="40" height="40" rx="9" fill="#6E44B8"/><rect x="356" y="360" width="40" height="40" rx="9" fill="#6E44B8"/><rect x="402" y="360" width="40" height="40" rx="9" fill="#6E44B8"/>
+    <rect x="172" y="314" width="40" height="40" rx="9" fill="#A76AFF"/><rect x="218" y="314" width="40" height="40" rx="9" fill="#A76AFF"/><rect x="264" y="314" width="40" height="40" rx="9" fill="#A76AFF"/><rect x="310" y="314" width="40" height="40" rx="9" fill="#A76AFF"/><rect x="356" y="314" width="40" height="40" rx="9" fill="#A76AFF"/>
+    <rect x="264" y="268" width="40" height="40" rx="9" fill="#C19BFF"/><rect x="310" y="268" width="40" height="40" rx="9" fill="#C19BFF"/>
+    <rect x="310" y="222" width="40" height="40" rx="9" fill="#C19BFF"/>
+    <rect x="276" y="140" width="40" height="40" rx="9" fill="#49C5AA" transform="rotate(18 296 160)"/>
+    <rect x="214" y="104" width="24" height="24" rx="6" fill="#49C5AA" fill-opacity=".55" transform="rotate(-12 226 116)"/>
+  </g>
+</svg>

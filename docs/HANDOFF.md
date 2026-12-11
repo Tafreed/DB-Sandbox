@@ -18,6 +18,10 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (app icon):**
+  - The app icon is "Data dune": a sand dune built from data cells, with the top grain (mint) lifted off because it's being queried. The user picked it from 19 concepts; the others were deleted on purpose.
+  - Files: `frontend/public/favicon.svg` (the source, linked in `index.html`) and `frontend/public/apple-touch-icon.png` (180 px, square corners because iOS rounds them). Both are linked with relative paths like the videos, so they work in dev, `dist/` and the single-file artifact. Upload both with `index.html` when republishing.
+  - To regenerate the PNG after editing the SVG: replace `rx="112"` with `rx="0"`, then `sips -s format png -Z 180 <file>.svg --out apple-touch-icon.png`.
 - **2026-12-11 · Claude (themes and settings):**
   - New Settings page (`frontend/src/screens/Settings.tsx`, opened from the bottom of the sidebar). For now it only has the theme gallery: cards with a live preview, filterable by all, dark or light.
   - 18 themes in `frontend/src/themes.ts`, each with a light or dark `mode`:

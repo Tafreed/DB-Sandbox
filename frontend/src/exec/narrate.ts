@@ -136,6 +136,7 @@ export function plainSummary(o: { engine: string; query: string; total: number; 
     parts.push(`You asked ${o.engine} to read data. It looked at ${unit(o.examined)} to give you ${o.out}, in ${ms}.`)
     if (o.out > 0 && o.examined >= o.out * 4 && o.examined > 5) parts.push('It had to look at many more rows than it returned. On a big table, an index on the column you filter by would make this much faster.')
     else if (o.examined <= o.out + 2 && o.out > 0) parts.push('It went almost straight to the answer, so this stays fast even when the data grows.')
+    if (o.engine === 'Redis' && o.labels.length > 1) parts.push('Each step was its own command: Redis never follows a reference for you, so your app makes one round trip per hop.')
     parts.push(o.locks.startsWith('none') || o.locks.includes('table level only') ? 'Nothing was locked, so everyone else could keep reading and writing at the same time.' : `Locks: ${o.locks}.`)
   } else {
     parts.push(`You asked ${o.engine} to change data. It changed ${o.out} item${o.out === 1 ? '' : 's'} in ${ms}.`)

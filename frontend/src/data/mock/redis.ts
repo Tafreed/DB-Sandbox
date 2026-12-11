@@ -3,7 +3,10 @@ import { T } from './timing'
 import { runLua, sha1 } from './lua'
 
 const seed = (): KeyData[] => [
-  { key: 'session:ana', type: 'hash', value: { user_id: '1', cart: '3', theme: 'dark' }, ttl: 1800 },
+  { key: 'session:ana', type: 'hash', value: { user: 'user:1', theme: 'dark' }, ttl: 1800 },
+  { key: 'user:1', type: 'hash', value: { name: 'Ana', city: 'Lisbon', cart: 'cart:ana' }, ttl: null },
+  { key: 'user:2', type: 'hash', value: { name: 'Ben', city: 'Austin', cart: 'cart:ben' }, ttl: null },
+  { key: 'cart:ana', type: 'list', value: ['mouse', 'monitor'], ttl: null },
   { key: 'cart:ben', type: 'list', value: ['mouse', 'cable'], ttl: null },
   { key: 'views:product:10', type: 'string', value: '1204', ttl: null },
   { key: 'top:buyers', type: 'zset', value: { ana: 403, ben: 238, dee: 54 }, ttl: null },
@@ -87,6 +90,7 @@ export class RedisEngine implements MockEngine {
 
   presets = [
     { name: 'Read a session', blurb: 'O(1) hash lookup in memory', query: 'HGETALL session:ana' },
+    { name: 'Follow references', blurb: 'Session → user → cart: one lookup per hop, Redis does not join', query: 'HGETALL session:ana\nHGETALL user:1\nLRANGE cart:ana 0 -1' },
     { name: 'Atomic counter', blurb: 'Two clients, no lost update', query: 'INCR views:product:10\nINCR views:product:10' },
     { name: 'Key with expiry', blurb: 'Deletes itself after 30 seconds', query: 'SET otp:chen 481920 EX 30\nTTL otp:chen' },
     { name: 'Leaderboard', blurb: 'Sorted set, highest first', query: 'ZADD top:buyers 512 chen\nZREVRANGE top:buyers 0 2 WITHSCORES' },

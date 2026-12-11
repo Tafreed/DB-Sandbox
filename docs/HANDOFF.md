@@ -18,6 +18,10 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (links in other databases):**
+  - MongoDB: collections now show side by side as columns (orders, then products). Orders link to products by `items[].sku` with dashed "reference" connectors, for touched orders. Nested lists of small objects render on one line.
+  - Redis: a value that exactly names another key is drawn as a dashed reference. The seed now has `session:ana` → `user:1` → `cart:ana` and `user:2` → `cart:ben`; this changed in the mock (`redis.ts`) and the backend (`redis_kv.py`), and an existing live sandbox needs Reset to pick it up. There's a new example, "Follow references", and the narration explains that each hop is its own round trip.
+  - The legend now tells solid foreign key lines (enforced) apart from dashed references (followed by your app).
 - **2026-12-11 · Claude (link connectors):**
   - Replaced Gemini's animated Bezier link arrows in `frontend/src/views/DataView.tsx` with standard elbow connectors:
     - Right-angled lines with rounded corners. They start and end on card edges, and each one gets its own lane in the gap between tables (in a side lane when the tables are stacked).

@@ -386,6 +386,8 @@ function Json({ v, depth = 0 }: { v: any; depth?: number }): any {
   if (Array.isArray(v)) {
     if (!v.length) return '[]'
     if (v.every(x => typeof x !== 'object')) return <>[{v.map((x, i) => <span key={i}>{i ? ', ' : ''}<Json v={x} /></span>)}]</>
+    const small = (x: any) => x && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length <= 3 && Object.values(x).every(y => typeof y !== 'object')
+    if (v.every(small)) return <>[{v.map((x, i) => <span key={i}>{i ? ', ' : ''}<Json v={x} depth={depth + 1} /></span>)}]</>
     return <>[{'\n'}{v.map((x, i) => <span key={i}>{pad}<Json v={x} depth={depth + 1} />{i < v.length - 1 ? ',' : ''}{'\n'}</span>)}{end}]</>
   }
   if (v && typeof v === 'object') {
@@ -411,11 +413,30 @@ function Docs({
   const stageRef = useRef<HTMLDivElement>(null)
   if (!data.collections.length) return <div className="empty">No collections yet. Insert a document to create one.</div>
   const validPick = pick === '__all__' || data.collections.some(c => c.name === pick) ? pick : '__all__'
-  const shown = validPick === '__all__' ? data.collections : data.collections.filter(c => c.name === validPick)
+  const shown = validPick === '__all__'
+    ? [...data.collections].sort((a, b) => (a.name === 'orders' ? -1 : b.name === 'orders' ? 1 : a.name === 'products' ? -1 : b.name === 'products' ? 1 : 0))
+    : data.collections.filter(c => c.name === validPick)
 
   const linkSpecs = useMemo<LinkSpec[]>(() => {
     const specs: LinkSpec[] = []
-    // MongoDB has no foreign keys (orders only store a sku string), so no connectors are drawn between documents.
+    // MongoDB has no foreign keys. Orders reference products by value (items[].sku -> products.sku):
+    // the app follows that reference, the database doesn't enforce it, so the connector is dashed.
+    const ordersColl = shown.find(c => c.name === 'orders')
+    const prodsColl = shown.find(c => c.name === 'products')
+    if (ordersColl && prodsColl) {
+      const bySku = new Map<string, any>(prodsColl.docs.filter(p => p.sku).map(p => [String(p.sku), p]))
+      for (const ord of ordersColl.docs) {
+        const oh = hl[hlKey('orders', ord._id)]
+        if (!oh || oh.kind === 'scan' || !Array.isArray(ord.items)) continue
+        for (const it of ord.items) {
+          const prod = it?.sku ? bySku.get(String(it.sku)) : null
+          if (!prod) continue
+          specs.push({ id: `m-sku-${ord._id}-${prod._id}`, fromSel: `[data-doc="${CSS.escape(`orders|${ord._id}`)}"]`, toSel: `[data-doc="${CSS.escape(`products|${prod._id}`)}"]`, tone: toneForKind(oh.kind), dashed: true })
+          if (specs.length >= 12) break
+        }
+        if (specs.length >= 12) break
+      }
+    }
     return specs
   }, [shown, hl, steps])
 
@@ -436,16 +457,16 @@ function Docs({
       )}
       <div className="link-stage" ref={stageRef}>
         <ArrowOverlay stageRef={stageRef} specs={linkSpecs} uid="doc" />
-        <div className="stack" style={{ gap: 16 }}>
+        <div className={shown.length > 1 ? 'tgrid doc-cols' : 'stack'} style={shown.length > 1 ? undefined : { gap: 16 }}>
           {shown.map(c => (
-            <div key={c.name}>
-              <div className="row" style={{ marginBottom: 8 }}>
+            <div key={c.name} className={shown.length > 1 ? 'tcard doc-col' : undefined}>
+              <div className={shown.length > 1 ? 'th' : 'row'} style={shown.length > 1 ? undefined : { marginBottom: 8 }}>
                 <Icon n="description" style={{ color: 'var(--sky)' }} /><b className="mono">{c.name}</b>
                 <span className="faint mono" style={{ fontSize: 11.5 }}>{c.docs.length} documents</span>
                 <span className="grow" />
                 {c.indexes.map(i => <span key={i} data-doc-idx={`${c.name}|${i}_1`} className="tpill mono">{i}_1</span>)}
               </div>
-              <div className="dgrid">
+              <div className={shown.length > 1 ? 'tscroll doc-list' : 'dgrid'}>
                 <AnimatePresence initial={false}>
                   {c.docs.map(d => (
                     <motion.pre
@@ -473,15 +494,29 @@ function Docs({
 
 function Kv({ data, hl }: { data: Extract<EngineData, { kind: 'kv' }>; hl: Hl }) {
   const stageRef = useRef<HTMLDivElement>(null)
-  // Keys in Redis aren't related to each other, so there are no connectors here: highlights show what each command touched.
-  const linkSpecs = useMemo<LinkSpec[]>(() => [], [])
+  // Redis doesn't link keys. Apps do it by storing another key's name as a value
+  // (a "manual reference", e.g. session:ana -> user -> user:1). Draw those, dashed, for touched keys.
+  const linkSpecs = useMemo<LinkSpec[]>(() => {
+    const names = new Set(data.keys.map(k => k.key))
+    const specs: LinkSpec[] = []
+    for (const k of data.keys) {
+      const h = hl[hlKey('kv', k.key)]
+      if (!h || h.kind === 'scan') continue
+      const vals: string[] = k.type === 'hash' ? Object.values(k.value).map(String) : k.type === 'zset' ? Object.keys(k.value) : Array.isArray(k.value) ? k.value.map(String) : [String(k.value)]
+      for (const v of new Set(vals)) {
+        if (v === k.key || !names.has(v)) continue
+        specs.push({ id: `kv-ref-${k.key}-${v}`, fromSel: `[data-kv="${CSS.escape(k.key)}"]`, toSel: `[data-kv="${CSS.escape(v)}"]`, tone: toneForKind(h.kind), dashed: true })
+      }
+    }
+    return specs.slice(0, 10)
+  }, [data.keys, hl])
 
   if (!data.keys.length) return <div className="empty">The keyspace is empty. Try <span className="mono">SET greeting hello</span></div>
   const show = (k: any) => k.type === 'hash' ? Object.entries(k.value).map(([a, b]) => `${a}=${b}`).join('  ') : k.type === 'zset' ? Object.entries(k.value).sort((a: any, b: any) => b[1] - a[1]).map(([a, b]) => `${a}:${b}`).join('  ') : Array.isArray(k.value) ? `[${k.value.join(', ')}]` : String(k.value)
   return (
     <div className="link-stage" ref={stageRef}>
       <ArrowOverlay stageRef={stageRef} specs={linkSpecs} uid="kv" />
-      <div className="tcard">
+      <div className="tcard kv-card">
         <div className="tscroll" style={{ maxHeight: 380 }}>
           <table className="grid">
             <thead><tr><th>key</th><th>type</th><th>value</th><th>ttl</th></tr></thead>

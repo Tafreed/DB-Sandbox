@@ -85,7 +85,8 @@ export const Legend = () => (
     <span><i style={{ background: 'var(--hl-update)' }} />updated</span>
     <span><i style={{ background: 'var(--hl-delete)' }} />deleted</span>
     <span><i style={{ background: 'var(--hl-lock)', boxShadow: 'inset 3px 0 0 var(--coral)' }} />locked</span>
-    <span><Icon n="trending_flat" style={{ fontSize: 15, color: 'var(--lilac)' }} />link</span>
+    <span title="Enforced by the database"><svg width="18" height="8" aria-hidden="true"><line x1="1" y1="4" x2="17" y2="4" stroke="var(--sky)" strokeWidth="1.5" /></svg>foreign key</span>
+    <span title="A stored value that names another record; your app follows it, the database doesn't enforce it"><svg width="18" height="8" aria-hidden="true"><line x1="1" y1="4" x2="17" y2="4" stroke="var(--sky)" strokeWidth="1.5" strokeDasharray="4 3" /></svg>reference</span>
   </div>
 )
 

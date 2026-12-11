@@ -25,6 +25,9 @@ from ..contract import Data, Diagnostic, Done, Error, ExecEvent, HlKind, Preset,
 
 SEED_ORDER = [
     "session:ana",
+    "user:1",
+    "user:2",
+    "cart:ana",
     "cart:ben",
     "views:product:10",
     "top:buyers",
@@ -37,6 +40,7 @@ CACHE_SCRIPT_SHA = hashlib.sha1(CACHE_SCRIPT.encode("utf-8")).hexdigest()
 
 PRESETS = [
     Preset(name="Read a session", blurb="O(1) hash lookup in memory", query="HGETALL session:ana"),
+    Preset(name="Follow references", blurb="Session → user → cart: one lookup per hop, Redis does not join", query="HGETALL session:ana\nHGETALL user:1\nLRANGE cart:ana 0 -1"),
     Preset(name="Atomic counter", blurb="Two clients, no lost update", query="INCR views:product:10\nINCR views:product:10"),
     Preset(name="Key with expiry", blurb="Deletes itself after 30 seconds", query="SET otp:chen 481920 EX 30\nTTL otp:chen"),
     Preset(name="Leaderboard", blurb="Sorted set, highest first", query="ZADD top:buyers 512 chen\nZREVRANGE top:buyers 0 2 WITHSCORES"),
@@ -444,8 +448,12 @@ class RedisAdapter:
         pipe = r.pipeline(transaction=True)
         pipe.set(prefix + "__init__", mode)
         if mode == "seeded":
-            pipe.hset(prefix + "session:ana", mapping={"user_id": "1", "cart": "3", "theme": "dark"})
+            # session -> user -> cart: keys that reference other keys by name (a manual reference)
+            pipe.hset(prefix + "session:ana", mapping={"user": "user:1", "theme": "dark"})
             pipe.expire(prefix + "session:ana", 1800)
+            pipe.hset(prefix + "user:1", mapping={"name": "Ana", "city": "Lisbon", "cart": "cart:ana"})
+            pipe.hset(prefix + "user:2", mapping={"name": "Ben", "city": "Austin", "cart": "cart:ben"})
+            pipe.rpush(prefix + "cart:ana", "mouse", "monitor")
             pipe.rpush(prefix + "cart:ben", "mouse", "cable")
             pipe.set(prefix + "views:product:10", "1204")
             pipe.zadd(prefix + "top:buyers", {"ana": 403, "ben": 238, "dee": 54})

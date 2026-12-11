@@ -18,6 +18,13 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Gemini:**
+  - Fixed the three live-engine verification issues and wired the Sandbox tutor:
+    - `backend/app/adapters/postgres.py`: removed all hardcoded timings, floors and percentage splits. Sub-steps that PostgreSQL doesn't time separately (`Lock`, `Insert into index`, `CREATE INDEX` key scan, untimed FK checks, and single-statement `BEGIN`/`COMMIT`/`ROLLBACK` notices) now report `0` ms with a detail pointing to the measured step that includes them; failed writes report the failed statement's real measured time on the failing constraint step.
+    - `frontend/src/exec/narrate.ts`: added plain-language narration for MongoDB's `Round trip to the server` step (plus `SKIP`, `EOF`, `Nested Loop`, `Merge Join`, `BEGIN transaction`, and `ROLLBACK transaction`).
+    - `backend/app/adapters/redis_kv.py`: stopped writing `sb:{sandbox}:__init__` to Redis, tracking initialized sandboxes in memory so `reset(..., 'empty')` leaves zero `sb:{sandbox}:*` keys.
+    - `frontend/src/screens/Sandbox.tsx`, `Sandbox.module.scss`, `frontend/src/store.ts`, `backend/app/tutor.py`: added an `"Explain this run"` button next to the output tabs that sends the recorded `ExecEvent[]` to `/api/tutor/explain` without re-executing mutating queries, falling back to a rule-based explanation when offline or without Anthropic credentials.
+  - Verified Python imports/syntax, `tsc --noEmit`, and `npm run build:single`.
 - **2026-12-11 · Claude (verification of live engines):**
   - Five parallel Claude sessions (Postgres, MongoDB + Redis, Neo4j adapters, live frontend, concurrency backend) are finished. Their work is all committed on `master` (`728016f`, `cc3cb48`, `83e7986`), so there are no branches or worktrees to merge.
   - Checked against the live containers in throwaway sandboxes, since dropped:
@@ -112,15 +119,9 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 None.
 
 ## Next
-1. **Fix made-up timings in `backend/app/adapters/postgres.py`** (breaks the "real timings" rule):
-   - Failed writes use fixed step times: 'Parse and plan' is always 0.04 ms (around line 1390), and the other failure steps are 0.02 or 0.03 ms (around lines 1400–1410). Show the failed statement's measured time on the failure step instead.
-   - Lock (25%), each index insert (15%) and the CREATE INDEX scan (35%) get a fixed share of a real measured time. BEGIN, COMMIT and ROLLBACK are hard-coded to 0.005 ms.
-   - Fix: steps that Postgres doesn't time on their own show 0 ms, with a detail that they're timed with the next step.
-2. **Narration gap:** the MongoDB step `Round trip to the server` has no pattern in `frontend/src/exec/narrate.ts`. Add one.
-3. **Leftover Redis key:** `redis_kv.py` leaves an `sb:{sandbox}:__init__` key after `reset(..., 'empty')`. Remove it, or hide it from `data()`.
-4. **AI tutor credentials (user):** run `ant auth login`, or put `ANTHROPIC_API_KEY=...` in `backend/.env` (gitignored), then restart the API. `GET /api/tutor/status` should then report `available: true`. Try "Explain my query" in Challenges with `VITE_BACKEND=live`.
-5. **Optional:** use the tutor in the Sandbox too (an "Explain this run" button next to the plan).
-6. **Parked in `docs/BACKLOG.md`:** backend live test suite, query-language video series, replication and sharding labs, phase 2 and 3 engines.
+1. **AI tutor credentials (user):** run `ant auth login`, or put `ANTHROPIC_API_KEY=...` in `backend/.env` (gitignored), then restart the API. `GET /api/tutor/status` should then report `available: true`. Try "Explain my query" in Challenges or "Explain this run" in the Sandbox with `VITE_BACKEND=live`.
+2. **(Claude: republish the artifact)** to include the narration and Sandbox tutor updates in the hosted single-file preview.
+3. **Parked in `docs/BACKLOG.md`:** backend live test suite, query-language video series, replication and sharding labs, phase 2 and 3 engines.
 
 ## Gotchas learned so far
 - **Styling:** SCSS modules only (see AGENTS.md). No inline `style={{}}` except data values passed through `cssVars()`.

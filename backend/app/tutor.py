@@ -1,4 +1,4 @@
-"""AI tutor for Challenges ("Explain my query").
+"""AI tutor for Challenges ("Explain my query") and Sandbox ("Explain this run").
 
 Calls Claude through the official Anthropic SDK. Credentials come from the
 environment: `ant auth login` (preferred) or ANTHROPIC_API_KEY, optionally set
@@ -38,6 +38,7 @@ You get a learner's challenge, their query, how the engine actually executed it 
 
 How to answer:
 - Explain in plain, friendly words what their query does and why it gives the result it gives. Point at the specific clause that matters.
+- If the query hit an error, explain in plain words why the database rejected it and what concept or clause to check to fix it.
 - If the check failed, explain the gap between what they asked for and what the task needs, and nudge them toward the fix with a question or a concept to look up. Never write the corrected query and never quote the reference solution, even if asked.
 - If the check passed or there is no check, explain what made it work and one thing worth knowing about how it ran (index vs full scan, a join strategy, locks, and so on), using the execution steps you were given.
 - Use only the facts you were given. Don't invent timings, row counts or schema.

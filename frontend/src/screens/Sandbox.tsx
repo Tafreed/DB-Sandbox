@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { ENGINES, info } from '../data/engines'
 import { DOCKER_SERVICE, IS_LIVE, LANG, api, type Health } from '../data/api'
-import { API_URL } from '../data/live'
+import { API_URL, live } from '../data/live'
 import { DataView } from '../views/DataView'
 import { ExecPanel } from '../exec/ExecPanel'
 import { PlainWords } from '../exec/PlainWords'
+import { plainStep, plainSummary } from '../exec/narrate'
 import { QueryEditor } from '../editor/QueryEditor'
-import { Icon, Legend, LiveBadge, Panel, ResultTable, cssVars, cx } from '../ui'
+import { Icon, Legend, LiveBadge, Panel, ResultTable, Sim, cssVars, cx } from '../ui'
 import css from './Sandbox.module.scss'
 import type { EngineId } from '../types'
 
@@ -59,9 +60,12 @@ export function SandboxTop() {
 }
 
 export function Sandbox() {
-  const { engine, views, queries, setQuery, run, running, history, dataset, presets: allPresets, health, steps, result, speed, setSpeed } = useStore()
+  const { engine, views, queries, setQuery, run, running, history, dataset, presets: allPresets, health, steps, result, error, metrics, lastEvents, lastQuery, runId, speed, setSpeed } = useStore()
   const [inspectTab, setInspectTab] = useState<'plain' | 'plan' | 'result'>('plain')
   const [drawer, setDrawer] = useState<'examples' | 'history' | null>(null)
+  const [tutor, setTutor] = useState<{ lines: string[]; source: string } | null>(null)
+  const [tutorBusy, setTutorBusy] = useState(false)
+  useEffect(() => { setTutor(null) }, [engine, runId])
   const lang = LANG[engine]
   const meta = info(engine)
   const validate = useCallback((t: string, signal?: AbortSignal) => api.validate(engine, t, signal), [engine])
@@ -73,6 +77,47 @@ export function Sandbox() {
   const presets = allPresets[engine] ?? []
   const q = queries[engine] ?? presets[0]?.query ?? ''
   const doRun = (text: string, explain = false) => run(text, { explainOnly: explain })
+
+  const buildRuleExplain = () => {
+    const summary = plainSummary({
+      engine: meta.engine,
+      query: lastQuery || q,
+      total: metrics?.total ?? steps.reduce((a, s) => a + s.ms, 0),
+      examined: metrics?.examined ?? 0,
+      out: metrics?.out ?? (result?.rows.length ?? 0),
+      locks: metrics?.locks ?? 'none',
+      error,
+      labels: steps.map(s => s.label),
+    }).text
+    if (error) return [summary, `Exact engine message: ${error}`]
+    const keyStep = [...steps]
+      .filter(s => s.label !== 'Parse and plan' && !s.label.startsWith('Return ') && s.label !== 'Round trip to the server')
+      .sort((a, b) => b.ms - a.ms)[0] ?? steps[0]
+    const lines = [summary]
+    if (keyStep) lines.push(`Key step (${keyStep.label}): ${plainStep(keyStep.label, keyStep.detail).text}`)
+    if (metrics?.note) lines.push(metrics.note)
+    return lines
+  }
+
+  const askTutor = async () => {
+    if (tutorBusy || running || !lastEvents.length) return
+    setTutorBusy(true)
+    try {
+      const ruleBased = buildRuleExplain()
+      if (!IS_LIVE) { setTutor({ lines: ruleBased, source: 'rule-based in the mockup' }); return }
+      try {
+        const r = await live.tutor.explain({ engine, query: lastQuery || q, events: lastEvents })
+        setTutor({ lines: r.text.split(/\n\s*\n/).filter(Boolean), source: `Claude · ${r.model}` })
+      } catch (err: any) {
+        setTutor({
+          lines: [...ruleBased, `(The AI tutor isn't available: ${String(err?.message ?? err).replace(/\.+$/, '')}. This is the built-in rule-based explanation.)`],
+          source: 'rule-based · live plan',
+        })
+      }
+    } finally {
+      setTutorBusy(false)
+    }
+  }
 
   const outTab = inspectTab
   return (
@@ -147,6 +192,11 @@ export function Sandbox() {
           title={outTab === 'plain' ? 'In plain words' : outTab === 'plan' ? 'Plan and timings' : 'Result'}
           right={
             <div className={cx('row', css.controls)}>
+              {lastEvents.length > 0 && (
+                <button type="button" className="chip" disabled={running || tutorBusy} onClick={askTutor}>
+                  <Icon n="auto_awesome" size={15} tone="lilac" />{tutorBusy ? 'Thinking…' : 'Explain this run'}
+                </button>
+              )}
               <div className="seg">
                 <button type="button" className={outTab === 'plain' ? 'on' : ''} onClick={() => setInspectTab('plain')}>Plain words</button>
                 <button type="button" className={outTab === 'plan' ? 'on' : ''} onClick={() => setInspectTab('plan')}>Plan{steps.length ? ` (${steps.length})` : ''}</button>
@@ -160,6 +210,18 @@ export function Sandbox() {
             </div>
           }
         >
+          {tutor && (
+            <div className={css.tutor}>
+              <div className={cx('row', css.tutorHead)}>
+                <Icon n="auto_awesome" tone="lilac" />
+                <b>Tutor</b>
+                <span className="grow" />
+                <Sim>{tutor.source}</Sim>
+                <button type="button" className={cx('ghost', css.tutorClose)} onClick={() => setTutor(null)} aria-label="Dismiss tutor"><Icon n="close" size={15} /></button>
+              </div>
+              {tutor.lines.map((t, i) => <p key={i}>{t}</p>)}
+            </div>
+          )}
           <div className={css.consoleOut}>
             {outTab === 'plain' && <PlainWords bare />}
             {outTab === 'plan' && <ExecPanel bare hideResult />}

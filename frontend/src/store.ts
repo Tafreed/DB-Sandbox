@@ -29,6 +29,8 @@ interface State {
   speed: number
   history: HistoryItem[]
   queries: Partial<Record<EngineId, string>>
+  lastEvents: ExecEvent[]
+  lastQuery: string
   runId: number
   setScreen(s: Screen): void
   setEngine(e: EngineId): void
@@ -59,10 +61,10 @@ export const useStore = create<State>((set, get) => ({
   dataset: { pg: 'seeded', mongo: 'seeded', redis: 'seeded', neo: 'seeded' } as any,
   ...api.initial(),
   healthMsg: {},
-  hl: {}, steps: [], result: null, error: null, metrics: null, running: false, speed: 1, history: [], queries: {}, runId: 0,
+  hl: {}, steps: [], result: null, error: null, metrics: null, running: false, speed: 1, history: [], queries: {}, lastEvents: [], lastQuery: '', runId: 0,
 
   setScreen: screen => set({ screen }),
-  setEngine: engine => { if (!get().running) set({ engine, hl: {}, steps: [], result: null, error: null, metrics: null }) },
+  setEngine: engine => { if (!get().running) set({ engine, hl: {}, steps: [], result: null, error: null, metrics: null, lastEvents: [], lastQuery: '' }) },
   toggleTheme: () => set(s => { const theme = s.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('dbs-theme', theme) } catch {} return { theme } }),
   setSpeed: speed => set({ speed }),
   setQuery: (e, q) => set(s => ({ queries: { ...s.queries, [e]: q } })),
@@ -76,7 +78,7 @@ export const useStore = create<State>((set, get) => ({
     } catch { /* keep the last view */ }
   },
   async reset(e, mode) {
-    const clear = { hl: {}, steps: [], result: null, error: null, metrics: null }
+    const clear = { hl: {}, steps: [], result: null, error: null, metrics: null, lastEvents: [], lastQuery: '' }
     if (!IS_LIVE) {
       const data = api.mockReset(e, mode)
       if (!data) return
@@ -118,7 +120,7 @@ export const useStore = create<State>((set, get) => ({
 
   async replay(events, ctx = {}) {
     const runId = get().runId + 1
-    set({ running: true, hl: {}, steps: [], result: null, error: null, metrics: null, runId })
+    set({ running: true, hl: {}, steps: [], result: null, error: null, metrics: null, lastEvents: events, lastQuery: ctx.query ?? '', runId })
     let total = 0, started = false
     const stepDur = () => Math.max(60, 620 / get().speed)
     const finishCur = () => set(s => ({ steps: s.steps.map(x => (x.state === 'cur' ? { ...x, state: 'done' } : x)) }))

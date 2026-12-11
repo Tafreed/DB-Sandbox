@@ -422,14 +422,9 @@ class RedisAdapter:
     async def _ensure_seeded(self, r: aioredis.Redis, sandbox: str) -> None:
         if sandbox in self._seeded:
             return
-        prefix = _pfx(sandbox)
-        sentinel = prefix + "__init__"
-        if not await r.exists(sentinel):
-            keys = await self._list_sandbox_keys(r, sandbox)
-            if not keys:
-                await self._seed(r, sandbox, "seeded")
-            else:
-                await r.set(sentinel, "1")
+        keys = await self._list_sandbox_keys(r, sandbox)
+        if not keys:
+            await self._seed(r, sandbox, "seeded")
         self._seeded.add(sandbox)
 
     async def _seed(self, r: aioredis.Redis, sandbox: str, mode: Literal["seeded", "empty"]) -> None:
@@ -445,9 +440,8 @@ class RedisAdapter:
         if to_del:
             await r.delete(*to_del)
 
-        pipe = r.pipeline(transaction=True)
-        pipe.set(prefix + "__init__", mode)
         if mode == "seeded":
+            pipe = r.pipeline(transaction=True)
             # session -> user -> cart: keys that reference other keys by name (a manual reference)
             pipe.hset(prefix + "session:ana", mapping={"user": "user:1", "theme": "dark"})
             pipe.expire(prefix + "session:ana", 1800)
@@ -459,7 +453,7 @@ class RedisAdapter:
             pipe.zadd(prefix + "top:buyers", {"ana": 403, "ben": 238, "dee": 54})
             pipe.set(prefix + "stock:keyboard", "1")
             pipe.set(prefix + "rate:ip:10.0.0.7", "14", ex=42)
-        await pipe.execute()
+            await pipe.execute()
         self._seeded.add(sandbox)
 
     async def reset(self, sandbox: str, mode: Literal["seeded", "empty"] = "seeded") -> None:

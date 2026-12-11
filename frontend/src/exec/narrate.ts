@@ -40,6 +40,8 @@ export function plainStep(label: string, detail?: string, repeat = false): Plain
   }
   if ((m = label.match(/^Seq Scan on (\w+)/))) return { text: `It read every row of ${m[1]}, one by one, and kept the ones that match. There is no index that could take it straight to them. That's fine for a small table, but slow on a big one.` }
   if (label.startsWith('Hash Join')) return { text: 'It paired up rows from the tables, such as each order with its customer. It built a quick lookup list in memory for one side and checked the other side against it.' }
+  if (label.startsWith('Nested Loop')) return { text: 'For each row on one side, it looked up the matching rows on the other side, which is fast when an index is available.' }
+  if (label.startsWith('Merge Join')) return { text: 'It walked through two sorted lists of rows side by side and paired up the matches.' }
   if (label === 'HashAggregate') return { text: 'It put the rows into groups and calculated the totals for each group (COUNT, SUM and so on).' }
   if (label === 'Sort' || label.startsWith('SORT')) return { text: 'It put the results in the order you asked for.' }
   if (label.startsWith('LIMIT')) return { text: 'It kept only the first few results and dropped the rest.' }
@@ -60,8 +62,16 @@ export function plainStep(label: string, detail?: string, repeat = false): Plain
   if (label.startsWith('Drop index')) return { text: 'It removed the index. Lookups on that column will now read the whole table again.' }
   if (label.startsWith('Create table')) return { text: 'It created a new, empty table and recorded its columns in the database catalog.' }
   if (label.startsWith('Drop table')) return { text: 'It deleted the table and all its rows.' }
+  if (label === 'BEGIN transaction') return { text: 'It opened a multi-statement transaction, keeping changes private until COMMIT.' }
+  if (label === 'ROLLBACK transaction') return { text: 'It rolled back the transaction and undid every change made since BEGIN.', acid: ['Atomicity'] }
   if (/^(BEGIN|COMMIT|ROLLBACK|START)/.test(label)) return { text: 'The sandbox runs each statement as its own little transaction. To hold a transaction open across several statements, use the Concurrency lab.' }
   // MongoDB
+  if (label === 'Round trip to the server') {
+    const what = detail?.match(/^Measured by the client: (.+), including the server work above/)?.[1]
+    return { text: what ? `The client sent the request to MongoDB and received the reply (${what}). This end-to-end time includes the server steps above.` : 'The client sent the request to MongoDB and received the reply back across the connection, including the server steps above.' }
+  }
+  if (label.startsWith('SKIP ')) return { text: 'It skipped past the first results as you asked before keeping the rest.' }
+  if (label === 'EOF') return { text: 'There was nothing to scan, such as a collection that does not exist yet, so it finished right away.' }
   if ((m = label.match(/^IXSCAN (\S+)/))) return { text: `It used the index on ${m[1].replace(/_1$/, '')} to find the matching documents directly.` }
   if (label === 'FETCH documents') return { text: 'It loaded the full documents that the index pointed to.' }
   if ((m = label.match(/^COLLSCAN (\w+)/))) return { text: `It opened every document in ${m[1]} and checked each one, because no index covers the field you filtered on.` }

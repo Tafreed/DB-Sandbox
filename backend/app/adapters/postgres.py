@@ -927,7 +927,7 @@ class PostgresAdapter:
         ntype = node.get("Node Type", "Step")
         loops = max(1, int(node.get("Actual Loops", 1))) if analyze else 1
         inclusive_ms = float(node.get("Actual Total Time", 0.0)) * loops if analyze else 0.0
-        own_ms = round(max(0.001 if analyze else 0.0, inclusive_ms - child_total_ms), 4)
+        own_ms = round(max(0.0, inclusive_ms - child_total_ms), 4)
         rows = int(node.get("Actual Rows", 0)) * loops if analyze else int(node.get("Plan Rows", 0))
         removed = int(node.get("Rows Removed by Filter", 0)) * loops if analyze else 0
         idx_removed = int(node.get("Rows Removed by Index Recheck", 0)) * loops if analyze else 0
@@ -1083,15 +1083,17 @@ class PostgresAdapter:
             explain_only = not force_analyze
 
         exp_prefix = "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " if force_analyze else "EXPLAIN (FORMAT JSON) "
+        t_exp0 = time.perf_counter()
         await cur.execute(exp_prefix + inner_sql)
         exp_row = await cur.fetchone()
+        exp_wall_ms = round((time.perf_counter() - t_exp0) * 1000.0, 4)
         plan_doc = exp_row[0][0] if isinstance(exp_row[0], list) else json.loads(exp_row[0])[0]
         root = plan_doc["Plan"]
-        plan_ms = round(float(plan_doc.get("Planning Time", 0.05)), 4)
+        plan_ms = round(float(plan_doc["Planning Time"]), 4) if "Planning Time" in plan_doc else exp_wall_ms
 
         refs = _table_refs(inner_sql)
         plan_detail = f"Planner chose join order: {' → '.join(t for t, _ in refs)}" if len(refs) > 1 else None
-        events.append(Step(label="Parse and plan", ms=max(0.001, plan_ms), detail=plan_detail))
+        events.append(Step(label="Parse and plan", ms=plan_ms, detail=plan_detail))
 
         all_pks_cache: dict[str, list[Any]] = {}
         alias_hits = (
@@ -1122,7 +1124,7 @@ class PostgresAdapter:
         locks = await self._read_locks_summary(cur, schema)
         ret_label = f"Return {len(rows_json)} row{'' if len(rows_json) == 1 else 's'}"
         ret_detail = f"Capped at {config.MAX_ROWS} rows" if truncated else None
-        events.append(Step(label=ret_label, ms=max(0.001, fetch_ms), detail=ret_detail))
+        events.append(Step(label=ret_label, ms=fetch_ms, detail=ret_detail))
         events.append(Result(columns=cols, rows=rows_json))
         note = "Plain reads take no row locks. MVCC gives them a snapshot instead."
         return events, examined, total_out, locks, note
@@ -1141,11 +1143,14 @@ class PostgresAdapter:
         events: list[ExecEvent] = []
 
         if explain_only:
+            t_p0 = time.perf_counter()
             await cur.execute("EXPLAIN (FORMAT JSON) " + stmt)
             exp_row = await cur.fetchone()
+            exp_wall_ms = round((time.perf_counter() - t_p0) * 1000.0, 4)
             plan_doc = exp_row[0][0] if isinstance(exp_row[0], list) else json.loads(exp_row[0])[0]
             root = plan_doc["Plan"]
-            events.append(Step(label="Parse and plan", ms=round(float(plan_doc.get("Planning Time", 0.05)), 4)))
+            p_ms = round(float(plan_doc["Planning Time"]), 4) if "Planning Time" in plan_doc else exp_wall_ms
+            events.append(Step(label="Parse and plan", ms=p_ms))
             for ch in root.get("Plans") or []:
                 ch_evs, ex = await self._walk_plan(cur, schema, ch, meta, {}, {}, analyze=False, emit_touches=False)
                 events.extend(ch_evs)
@@ -1179,8 +1184,8 @@ class PostgresAdapter:
             exp_row = await cur.fetchone()
             plan_doc = exp_row[0][0] if isinstance(exp_row[0], list) else json.loads(exp_row[0])[0]
             root = plan_doc["Plan"]
-            plan_ms = round(float(plan_doc.get("Planning Time", 0.05)), 4)
-            exec_ms = round(float(plan_doc.get("Execution Time", 0.05)), 4)
+            plan_ms = round(float(plan_doc.get("Planning Time", 0.0)), 4)
+            exec_ms = round(float(plan_doc.get("Execution Time", 0.0)), 4)
             triggers = plan_doc.get("Triggers") or []
             analyze_used = True
 
@@ -1212,7 +1217,7 @@ class PostgresAdapter:
                     seen_ids.add(val)
                     changed_ids.append(val)
 
-        events.append(Step(label="Parse and plan", ms=max(0.001, plan_ms)))
+        events.append(Step(label="Parse and plan", ms=plan_ms))
 
         # Child scan steps for UPDATE / DELETE / INSERT ... SELECT
         examined = 0
@@ -1243,7 +1248,7 @@ class PostgresAdapter:
             if str(t.get("Trigger Name", "")).startswith("__dbsb_trg_")
         )
         modify_total = float(root.get("Actual Total Time", exec_ms)) if analyze_used else exec_ms
-        heap_ms = round(max(0.002, modify_total - child_ms_sum - own_trg_ms), 4)
+        heap_ms = round(max(0.0, modify_total - child_ms_sum - own_trg_ms), 4)
 
         commit_ms = 0.0
         if not in_explicit_tx:
@@ -1258,16 +1263,24 @@ class PostgresAdapter:
             # Foreign key checks reported by PostgreSQL RI_ConstraintTrigger_* triggers
             tbl_fks = [f for f in tbl_meta.get("fks", []) if f["table"] == target_tbl]
             for i, fk in enumerate(tbl_fks):
-                fk_ms = round(float(fk_triggers[i]["Time"]), 4) if i < len(fk_triggers) else 0.02
+                matched_trg = next(
+                    (t for t in fk_triggers if fk.get("name") and str(t.get("Constraint Name", "")) == fk["name"]),
+                    fk_triggers[i] if i < len(fk_triggers) else None,
+                )
+                has_fk_time = matched_trg is not None and "Time" in matched_trg
+                fk_ms = round(float(matched_trg["Time"]), 4) if has_fk_time else 0.0
                 ref_ids = list({
                     _json_val(r.get(fk["column"]))
                     for r in inserted_rows
                     if r.get(fk["column"]) is not None
                 })
+                fk_detail = f"Index lookup on {fk['ref_table']}_pkey"
+                if not has_fk_time:
+                    fk_detail += " · timed with the heap insert below"
                 events.append(Step(
                     label=f"Foreign key check: {fk['column']} → {fk['ref_table']}.{fk['ref_column']}",
-                    ms=max(0.001, fk_ms),
-                    detail=f"Index lookup on {fk['ref_table']}_pkey",
+                    ms=fk_ms,
+                    detail=fk_detail,
                 ))
                 if ref_ids:
                     events.append(Touch(kind="read", target=fk["ref_table"], ids=ref_ids))
@@ -1275,17 +1288,21 @@ class PostgresAdapter:
             events.append(Step(
                 label=f"Insert {n} row{'' if n == 1 else 's'} into heap",
                 ms=heap_ms,
-                detail="New tuple with xmin = this transaction",
+                detail="New tuple with xmin = this transaction (includes B-tree index updates)",
             ))
             events.append(Data(data=snap))
             if changed_ids:
                 events.append(Touch(kind="write", target=target_tbl, ids=changed_ids))
             for ix in tbl_meta.get("indexes", []):
-                events.append(Step(label=f"Insert into index {ix['name']}", ms=round(max(0.001, heap_ms * 0.15), 4)))
+                events.append(Step(
+                    label=f"Insert into index {ix['name']}",
+                    ms=0.0,
+                    detail=f"Timed with Insert {n} row{'' if n == 1 else 's'} into heap above",
+                ))
             if not in_explicit_tx:
                 events.append(Step(
                     label="Write WAL record, fsync, commit",
-                    ms=max(0.005, commit_ms),
+                    ms=commit_ms,
                     detail="Most of the time is the disk flush that makes the commit durable",
                 ))
             if returning_cols:
@@ -1297,23 +1314,21 @@ class PostgresAdapter:
             if n == 0:
                 events.append(Step(label="No rows matched, nothing to update", ms=heap_ms))
                 return events, examined, 0, locks_live, None
-            lock_ms = round(max(0.001, heap_ms * 0.25), 4)
-            write_ms = round(max(0.001, heap_ms - lock_ms), 4)
             events.append(Step(
                 label=f"Lock {n} row{'' if n == 1 else 's'} (FOR NO KEY UPDATE)",
-                ms=lock_ms,
-                detail="Other writers to these rows now wait until this commits",
+                ms=0.0,
+                detail="Timed with Write new row versions below; other writers to these rows wait until commit",
             ))
             events.append(Touch(kind="lock", target=target_tbl, ids=changed_ids, by="you"))
             events.append(Step(
                 label="Write new row versions (MVCC)",
-                ms=write_ms,
+                ms=heap_ms,
                 detail="Old version gets xmax set; readers keep seeing it until commit",
             ))
             events.append(Data(data=snap))
             events.append(Touch(kind="update", target=target_tbl, ids=changed_ids))
             if not in_explicit_tx:
-                events.append(Step(label="Write WAL record, fsync, commit", ms=max(0.005, commit_ms)))
+                events.append(Step(label="Write WAL record, fsync, commit", ms=commit_ms))
                 events.append(Release(target=target_tbl, ids=changed_ids))
             if returning_cols:
                 events.append(Result(columns=returning_cols, rows=returning_rows))
@@ -1324,25 +1339,33 @@ class PostgresAdapter:
             if n == 0:
                 events.append(Step(label="No rows matched", ms=heap_ms))
                 return events, examined, 0, locks_live, None
-            lock_ms = round(max(0.001, heap_ms * 0.25), 4)
-            del_ms = round(max(0.001, heap_ms - lock_ms), 4)
-            events.append(Step(label=f"Lock {n} row{'' if n == 1 else 's'} (FOR UPDATE)", ms=lock_ms))
+            events.append(Step(
+                label=f"Lock {n} row{'' if n == 1 else 's'} (FOR UPDATE)",
+                ms=0.0,
+                detail="Timed with Mark rows deleted below",
+            ))
             events.append(Touch(kind="lock", target=target_tbl, ids=changed_ids, by="you"))
             ref_fks = [f for f in tbl_meta.get("fks", []) if f["ref_table"] == target_tbl]
             for i, fk in enumerate(ref_fks):
-                fk_ms = round(float(fk_triggers[i]["Time"]), 4) if i < len(fk_triggers) else 0.01
+                matched_trg = next(
+                    (t for t in fk_triggers if fk.get("name") and str(t.get("Constraint Name", "")) == fk["name"]),
+                    fk_triggers[i] if i < len(fk_triggers) else None,
+                )
+                has_fk_time = matched_trg is not None and "Time" in matched_trg
+                fk_ms = round(float(matched_trg["Time"]), 4) if has_fk_time else 0.0
                 events.append(Step(
                     label=f"Foreign key check from {fk['table']}.{fk['column']}",
-                    ms=max(0.001, fk_ms),
+                    ms=fk_ms,
+                    detail=None if has_fk_time else "Timed with Mark rows deleted below",
                 ))
             events.append(Step(
                 label="Mark rows deleted (set xmax)",
-                ms=del_ms,
+                ms=heap_ms,
                 detail="The space is reclaimed later by VACUUM",
             ))
             events.append(Touch(kind="delete", target=target_tbl, ids=changed_ids))
             if not in_explicit_tx:
-                events.append(Step(label="Write WAL record, fsync, commit", ms=max(0.005, commit_ms)))
+                events.append(Step(label="Write WAL record, fsync, commit", ms=commit_ms))
                 events.append(Release(target=target_tbl, ids=changed_ids))
             events.append(Data(data=snap))
             if returning_cols:
@@ -1360,6 +1383,7 @@ class PostgresAdapter:
         stmt: str,
         kw: str,
         err: psycopg.Error,
+        failed_ms: float,
     ) -> list[ExecEvent]:
         """When an UPDATE or DELETE fails a CHECK or FK constraint, emit the real scan/lock steps before rollback."""
         evs: list[ExecEvent] = []
@@ -1379,7 +1403,6 @@ class PostgresAdapter:
                 if not tbl or tbl not in meta:
                     await conn.rollback()
                     return []
-                pk = meta[tbl]["pk"]
                 m_where = re.search(r"\bWHERE\s+([\s\S]+?)(?:\bRETURNING\b|$)", stmt, re.I)
                 where_sql = m_where.group(1).strip() if m_where else None
                 ids = await self._probe_node_filter(cur, schema, tbl, root.get("Alias") or tbl, where_sql, meta)
@@ -1387,27 +1410,34 @@ class PostgresAdapter:
                     ids = await self._table_all_pks(cur, schema, tbl, meta)
                 ids = ids or []
 
-                evs.append(Step(label="Parse and plan", ms=0.04))
+                evs.append(Step(label="Parse and plan", ms=0.0, detail="Timed with the failed statement below"))
                 for ch in root.get("Plans") or []:
                     ch_evs, _ = await self._walk_plan(cur, schema, ch, meta, {}, {root.get("Alias") or tbl: ids}, analyze=False, emit_touches=False)
                     for ce in ch_evs:
                         if isinstance(ce, Step):
-                            ce.ms = 0.03
+                            ce.ms = 0.0
+                            ce.detail = f"{ce.detail}  ·  timed with the failed statement below" if ce.detail else "Timed with the failed statement below"
                         evs.append(ce)
                 if ids:
                     evs.append(Touch(kind="read", target=tbl, ids=ids))
                     lock_mode = "FOR NO KEY UPDATE" if kw == "UPDATE" else "FOR UPDATE"
-                    evs.append(Step(label=f"Lock {len(ids)} row{'' if len(ids) == 1 else 's'} ({lock_mode})", ms=0.02))
+                    evs.append(Step(
+                        label=f"Lock {len(ids)} row{'' if len(ids) == 1 else 's'} ({lock_mode})",
+                        ms=0.0,
+                        detail="Timed with the failed statement below",
+                    ))
                     evs.append(Touch(kind="lock", target=tbl, ids=ids, by="you"))
                     if sqlstate == "23514":
                         evs.append(Step(
                             label="Check constraint failed, roll back",
-                            ms=0.02,
-                            detail="The new row versions are discarded and the locks released",
+                            ms=failed_ms,
+                            detail="Measured time for the failed statement; new row versions discarded and locks released",
                         ))
                     elif sqlstate == "23503" and kw == "DELETE":
-                        for fk in [f for f in meta[tbl].get("fks", []) if f["ref_table"] == tbl]:
-                            evs.append(Step(label=f"Foreign key check from {fk['table']}.{fk['column']}", ms=0.03))
+                        ref_fks = [f for f in meta[tbl].get("fks", []) if f["ref_table"] == tbl]
+                        fk_results: list[tuple[dict[str, str], list[Any]]] = []
+                        for fk in ref_fks:
+                            rids: list[Any] = []
                             ref_pk = meta.get(fk["table"], {}).get("pk")
                             if ref_pk:
                                 await cur.execute(
@@ -1420,8 +1450,24 @@ class PostgresAdapter:
                                     (ids,),
                                 )
                                 rids = [_json_val(r[0]) for r in await cur.fetchall()]
-                                if rids:
-                                    evs.append(Touch(kind="read", target=fk["table"], ids=rids))
+                            fk_results.append((fk, rids))
+                        fail_idx = next(
+                            (i for i, (_, rids) in enumerate(fk_results) if rids),
+                            len(fk_results) - 1,
+                        )
+                        for i, (fk, rids) in enumerate(fk_results):
+                            is_fail = i == fail_idx
+                            evs.append(Step(
+                                label=f"Foreign key check from {fk['table']}.{fk['column']}",
+                                ms=failed_ms if is_fail else 0.0,
+                                detail=(
+                                    "Measured time for the failed statement; referencing rows blocked the delete"
+                                    if is_fail
+                                    else "Timed with the failed foreign key check below"
+                                ),
+                            ))
+                            if rids:
+                                evs.append(Touch(kind="read", target=fk["table"], ids=rids))
                     evs.append(Release(target=tbl, ids=ids))
             await conn.rollback()
         except Exception:
@@ -1452,20 +1498,24 @@ class PostgresAdapter:
             all_ids = await self._table_all_pks(cur, schema, tbl, meta) if tbl in meta else []
             t0 = time.perf_counter()
             await cur.execute(stmt)
-            await cur.execute(psql.SQL("ANALYZE {}.{}").format(psql.Identifier(schema), psql.Identifier(tbl)))
             locks = await self._read_locks_summary(cur, schema)
             if not in_explicit_tx:
                 await conn.commit()
-            total_ms = round((time.perf_counter() - t0) * 1000.0, 4)
+            build_ms = round((time.perf_counter() - t0) * 1000.0, 4)
+            await cur.execute(psql.SQL("ANALYZE {}.{}").format(psql.Identifier(schema), psql.Identifier(tbl)))
+            if not in_explicit_tx:
+                await conn.commit()
             new_meta = await self._catalog(cur, schema)
             idx_name = idx_name_hint
             if not idx_name and tbl in new_meta:
                 old_names = {i["name"] for i in meta.get(tbl, {}).get("indexes", [])}
                 added = [i["name"] for i in new_meta[tbl]["indexes"] if i["name"] not in old_names]
                 idx_name = added[0] if added else f"{tbl}_idx"
-            scan_ms = round(max(0.001, total_ms * 0.35), 4)
-            build_ms = round(max(0.001, total_ms - scan_ms), 4)
-            events.append(Step(label=f"Scan {tbl} to collect keys", ms=scan_ms))
+            events.append(Step(
+                label=f"Scan {tbl} to collect keys",
+                ms=0.0,
+                detail="Timed with Sort keys and build B-tree below",
+            ))
             if all_ids:
                 events.append(Touch(kind="scan", target=tbl, ids=all_ids))
             events.append(Step(
@@ -1491,7 +1541,7 @@ class PostgresAdapter:
             if not in_explicit_tx:
                 await conn.commit()
             ms = round((time.perf_counter() - t0) * 1000.0, 4)
-            events.append(Step(label=f"Drop index {name}", ms=max(0.001, ms)))
+            events.append(Step(label=f"Drop index {name}", ms=ms))
             events.append(Data(data=await self._snapshot_conn(conn, sandbox)))
             return events, 0, 0, locks if locks != "none" else "AccessExclusiveLock on index", None
 
@@ -1507,7 +1557,7 @@ class PostgresAdapter:
             ms = round((time.perf_counter() - t0) * 1000.0, 4)
             events.append(Step(
                 label=f"Create table {name}",
-                ms=max(0.001, ms),
+                ms=ms,
                 detail="Writes catalog rows and a new empty heap file",
             ))
             events.append(Data(data=await self._snapshot_conn(conn, sandbox)))
@@ -1522,7 +1572,7 @@ class PostgresAdapter:
             if not in_explicit_tx:
                 await conn.commit()
             ms = round((time.perf_counter() - t0) * 1000.0, 4)
-            events.append(Step(label=f"Drop table {name}", ms=max(0.001, ms)))
+            events.append(Step(label=f"Drop table {name}", ms=ms))
             events.append(Data(data=await self._snapshot_conn(conn, sandbox)))
             return events, 0, 0, locks if locks != "none" else "AccessExclusiveLock on table", None
 
@@ -1535,7 +1585,7 @@ class PostgresAdapter:
             await conn.commit()
         ms = round((time.perf_counter() - t0) * 1000.0, 4)
         label = " ".join(s_clean.split()[:3])
-        events.append(Step(label=label, ms=max(0.001, ms)))
+        events.append(Step(label=label, ms=ms))
         events.append(Data(data=await self._snapshot_conn(conn, sandbox)))
         return events, 0, 0, locks, None
 
@@ -1573,8 +1623,8 @@ class PostgresAdapter:
                         if len(stmts) == 1:
                             yield Step(
                                 label=f"{kw}: the sandbox runs each statement in its own transaction",
-                                ms=0.005,
-                                detail="Use the Concurrency lab to hold a transaction open across statements.",
+                                ms=0.0,
+                                detail="Not sent separately; use the Concurrency lab to hold a transaction open across statements.",
                             )
                             continue
                         in_explicit_tx = True
@@ -1582,15 +1632,15 @@ class PostgresAdapter:
                         async with conn.cursor() as cur:
                             await self._set_session(cur, schema)
                         ms = round((time.perf_counter() - t0) * 1000.0, 4)
-                        yield Step(label="BEGIN transaction", ms=max(0.001, ms), detail="Changes stay private until COMMIT")
+                        yield Step(label="BEGIN transaction", ms=ms, detail="Changes stay private until COMMIT")
                         continue
 
                     if kw in ("COMMIT", "END"):
                         if not in_explicit_tx and len(stmts) == 1:
                             yield Step(
                                 label=f"{kw}: the sandbox runs each statement in its own transaction",
-                                ms=0.005,
-                                detail="Use the Concurrency lab to hold a transaction open across statements.",
+                                ms=0.0,
+                                detail="Not sent separately; use the Concurrency lab to hold a transaction open across statements.",
                             )
                             continue
                         t0 = time.perf_counter()
@@ -1599,7 +1649,7 @@ class PostgresAdapter:
                         in_explicit_tx = False
                         yield Step(
                             label="Write WAL record, fsync, commit",
-                            ms=max(0.005, ms),
+                            ms=ms,
                             detail="All statements in the transaction commit atomically",
                         )
                         for tbl, rids in held_releases:
@@ -1612,15 +1662,15 @@ class PostgresAdapter:
                         if not in_explicit_tx and len(stmts) == 1:
                             yield Step(
                                 label=f"{kw}: the sandbox runs each statement in its own transaction",
-                                ms=0.005,
-                                detail="Use the Concurrency lab to hold a transaction open across statements.",
+                                ms=0.0,
+                                detail="Not sent separately; use the Concurrency lab to hold a transaction open across statements.",
                             )
                             continue
                         t0 = time.perf_counter()
                         await conn.rollback()
                         ms = round((time.perf_counter() - t0) * 1000.0, 4)
                         in_explicit_tx = False
-                        yield Step(label="ROLLBACK transaction", ms=max(0.001, ms), detail="All uncommitted changes discarded")
+                        yield Step(label="ROLLBACK transaction", ms=ms, detail="All uncommitted changes discarded")
                         for tbl, rids in held_releases:
                             yield Release(target=tbl, ids=rids)
                         held_releases.clear()
@@ -1653,6 +1703,7 @@ class PostgresAdapter:
                                             eff_kw = km.group(1).upper()
                                             break
 
+                        t_stmt0 = time.perf_counter()
                         try:
                             if eff_kw in ("SELECT", "EXPLAIN", "VALUES", "TABLE"):
                                 evs, ex, out, locks, note = await self._run_select(
@@ -1678,8 +1729,9 @@ class PostgresAdapter:
                                 )
                         except psycopg.Error as e:
                             await conn.rollback()
+                            failed_ms = round((time.perf_counter() - t_stmt0) * 1000.0, 4)
                             in_explicit_tx = False
-                            pre_evs = await self._failed_dml_steps(conn, sandbox, schema, stmt, eff_kw, e)
+                            pre_evs = await self._failed_dml_steps(conn, sandbox, schema, stmt, eff_kw, e, failed_ms)
                             for pe in pre_evs:
                                 yield pe
                             for tbl, rids in held_releases:
@@ -1703,7 +1755,7 @@ class PostgresAdapter:
                     t0 = time.perf_counter()
                     await conn.commit()
                     ms = round((time.perf_counter() - t0) * 1000.0, 4)
-                    yield Step(label="Write WAL record, fsync, commit", ms=max(0.005, ms))
+                    yield Step(label="Write WAL record, fsync, commit", ms=ms)
                     for tbl, rids in held_releases:
                         yield Release(target=tbl, ids=rids)
                     yield Data(data=await self._snapshot_conn(conn, sandbox))

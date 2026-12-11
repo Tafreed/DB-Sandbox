@@ -18,6 +18,15 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude:**
+  - Checked Gemini's 3 commits: type-check, single-file build and mock mode all pass.
+  - Republished the artifact (version `1796972243-94ea`).
+  - Built the AI tutor:
+    - `backend/app/tutor.py`: router `/api/tutor` (`GET /status`, `POST /explain`). Model `claude-opus-5-5` via the Anthropic SDK, low effort, server-side refusal fallbacks. It gets the learner's query, the real execution events, the check result, and the reference solution, which it's told never to reveal.
+    - `Challenges.tsx` → "Explain my query" calls it in live mode and falls back to the rule-based tutor with a clear message when it's unavailable.
+  - Added an `anthropic` dependency to `backend/pyproject.toml`.
+  - CORS now allows any localhost port (`main.py`).
+  - Tested end to end against live Postgres. The real Claude call is only checked with a mocked client: this machine has no Anthropic credentials yet.
 - **2026-12-10 · Gemini (session 3):**
   - Added animated SVG directional link arrows during query execution across `DataView.tsx`, `ExecPanel.tsx`, `ui.tsx`, and `styles.css`:
     - SQL tables: live curved Bezier arrows connecting touched foreign-key cells (`orders.cust_id` → `customers.id`, `orders.prod_id` → `products.id`) and index badges (`Index Scan`) to matched rows, automatically revealing multi-table views during joins and FK checks.
@@ -66,8 +75,8 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 None.
 
 ## Next
-1. **AI tutor:** Anthropic SDK on the backend for Challenges ("Explain my query"). Load the `claude-api` skill first for model ids.
-2. **(Claude: republish the single-file artifact if needed.)**
+1. **AI tutor credentials (user):** run `ant auth login`, or put `ANTHROPIC_API_KEY=...` in `backend/.env` (gitignored), then restart the API. `GET /api/tutor/status` should then report `available: true`. Try "Explain my query" in Challenges with `VITE_BACKEND=live`.
+2. **Optional:** use the tutor in the Sandbox too (an "Explain this run" button next to the plan).
 3. **Parked in `docs/BACKLOG.md`:** backend live test suite, query-language video series, replication and sharding labs, phase 2 and 3 engines.
 
 ## Gotchas learned so far

@@ -49,6 +49,13 @@ cd frontend && npm run build:single                              # single-file b
 - `POST /api/sandboxes/{engine}/{sandbox}/reset` takes `{mode: "seeded"|"empty"}` and returns EngineData.
 - `GET /api/sandboxes/{engine}/{sandbox}/data` returns EngineData.
 - `WS /api/sandboxes/{engine}/{sandbox}/ws` streams the same events one by one.
+- Feature routers are auto-included from `app/<name>.py`:
+  - `/api/concurrency`
+  - `/api/index-lab`
+  - `/api/mvcc`
+  - `/api/durability`
+  - `/api/cdc`
+  - `/api/tutor`: AI tutor via the Anthropic SDK (`claude-opus-5-5`). It needs `ant auth login` or `ANTHROPIC_API_KEY` in `backend/.env`; without them it returns 503 and the UI uses the rule-based tutor.
 
 The engine ids are `pg | mongo | redis | neo`, the same ids the frontend uses.
 

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { IS_LIVE, LANG, api } from '../data/api'
 import { info } from '../data/engines'
+import { live } from '../data/live'
 import { QueryEditor } from '../editor/QueryEditor'
 import type { EngineId, ExecEvent } from '../types'
 import { Icon, Panel, ResultTable, Sim } from '../ui'
@@ -42,7 +43,7 @@ export function Challenges() {
   const [code, setCode] = useState<Record<string, string>>({})
   const [res, setRes] = useState<{ ok: boolean; msg: string; rows?: any[][]; cols?: string[] } | null>(null)
   const [hint, setHint] = useState(0)
-  const [tutor, setTutor] = useState<string[] | null>(null)
+  const [tutor, setTutor] = useState<{ lines: string[]; source: string } | null>(null)
   const [solved, setSolved] = useState<Set<string>>(new Set(['oos']))
   const [busy, setBusy] = useState(false)
   const q = code[c.id] ?? c.start
@@ -77,7 +78,14 @@ export function Challenges() {
     try {
       const evs = await api.execute(c.engine, q)
       const e = errOf(evs)
-      setTutor(e ? [`Your query fails with: ${e}`, 'Fix that first. Hover the red squiggle in the editor for details.'] : explain(c, q, evs))
+      const ruleBased = e ? [`Your query fails with: ${e}`, 'Fix that first. Hover the red squiggle in the editor for details.'] : explain(c, q, evs)
+      if (!IS_LIVE) { setTutor({ lines: ruleBased, source: 'rule-based in the mockup' }); return }
+      try {
+        const r = await live.tutor.explain({ engine: c.engine, query: q, task: c.task, challengeTitle: c.title, reference: c.ref, check: res?.msg, events: evs })
+        setTutor({ lines: r.text.split(/\n\s*\n/).filter(Boolean), source: `Claude · ${r.model}` })
+      } catch (err: any) {
+        setTutor({ lines: [...ruleBased, `(The AI tutor isn't available: ${String(err?.message ?? err).replace(/\.+$/, '')}. This is the built-in rule-based explanation.)`], source: 'rule-based · live plan' })
+      }
     } finally {
       setBusy(false)
     }
@@ -110,7 +118,7 @@ export function Challenges() {
             <QueryEditor key={c.id} path={`ch-${c.id}`} lang={lang} value={q} onChange={v => setCode(s => ({ ...s, [c.id]: v }))} onRun={() => check()} validate={validate} height={150} />
           </div>
           <div className="edbar">
-            <button className="primary" disabled={busy} onClick={check}><Icon n="task_alt" />{busy ? 'Checking…' : 'Check'}</button>
+            <button className="primary" disabled={busy} onClick={check}><Icon n="task_alt" />{busy ? 'Working…' : 'Check'}</button>
             <button onClick={() => setHint(h => Math.min(c.hints.length, h + 1))} disabled={hint >= c.hints.length}><Icon n="lightbulb" />Hint {hint ? `(${hint}/${c.hints.length})` : ''}</button>
             <button disabled={busy} onClick={askTutor}><Icon n="auto_awesome" />Explain my query</button>
             <span className="grow" />
@@ -120,8 +128,8 @@ export function Challenges() {
         {hint > 0 && <Panel kicker="hints">{c.hints.slice(0, hint).map((h, i) => <div key={i} className="row" style={{ gap: 8, marginBottom: 4 }}><Icon n="lightbulb" style={{ color: 'var(--gold)' }} />{h}</div>)}</Panel>}
         {tutor && (
           <div className="tutor">
-            <div className="row" style={{ marginBottom: 6 }}><Icon n="auto_awesome" style={{ color: 'var(--lilac)' }} /><b>Tutor</b><span className="grow" /><Sim>rule-based{IS_LIVE ? ' · live plan' : ' in the mockup'}</Sim></div>
-            {tutor.map((t, i) => <p key={i} style={{ margin: '4px 0' }}>{t}</p>)}
+            <div className="row" style={{ marginBottom: 6 }}><Icon n="auto_awesome" style={{ color: 'var(--lilac)' }} /><b>Tutor</b><span className="grow" /><Sim>{tutor.source}</Sim></div>
+            {tutor.lines.map((t, i) => <p key={i} style={{ margin: '4px 0' }}>{t}</p>)}
           </div>
         )}
         {res && (

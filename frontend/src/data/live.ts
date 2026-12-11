@@ -101,6 +101,11 @@ export const live = {
     act: (action: string, sync?: boolean) => req<any>('/api/durability/act', { method: 'POST', json: { action, sync } }),
     reset: () => req<any>('/api/durability/reset', { method: 'POST' }),
   },
+  tutor: {
+    status: () => req<{ available: boolean; model: string; reason: string | null }>('/api/tutor/status'),
+    explain: (body: { engine: EngineId; query: string; task?: string; challengeTitle?: string; reference?: string; check?: string; events: ExecEvent[]; mode?: 'explain' | 'hint' }) =>
+      req<{ text: string; model: string }>('/api/tutor/explain', { method: 'POST', json: body }),
+  },
   cdc: {
     state: () => req<any>('/api/cdc/state'),
     run: (sql: string, rollback = false) => req<any>('/api/cdc/run', { method: 'POST', json: { sql, rollback } }),

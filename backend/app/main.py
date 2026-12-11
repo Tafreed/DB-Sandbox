@@ -37,10 +37,16 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="DB Sandbox", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.CORS_ORIGINS,
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",  # any local dev port
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Optional feature routers (built in parallel). Each module exposes `router` (an APIRouter under /api/...).
-for _name in ("concurrency", "cdc", "index_lab", "mvcc", "durability"):
+for _name in ("concurrency", "cdc", "index_lab", "mvcc", "durability", "tutor"):
     try:
         app.include_router(importlib.import_module(f"app.{_name}").router)
     except ModuleNotFoundError as _e:

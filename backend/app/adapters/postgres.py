@@ -36,7 +36,9 @@ DENIED_SQL = re.compile(
     r"lo_import|lo_export|dblink\w*|set_config)\b",
     re.I | re.S,
 )
-CROSS_SCHEMA = re.compile(r"\b(sb_[a-z0-9_]+|public|information_schema)\s*\.", re.I)
+# Sandbox schemas: sb_<name> (PostgreSQL), sbts_<name> (TimescaleDB), sbvec_<name> (pgvector)
+# TimescaleDB keeps every sandbox's chunks in _timescaledb_internal, so that schema is off limits too.
+CROSS_SCHEMA = re.compile(r"\b(sb(?:ts|vec)?_[a-z0-9_]+|public|information_schema|_timescaledb_internal|_timescaledb_catalog)\s*\.", re.I)
 
 PRESETS = [
     Preset(
@@ -95,10 +97,10 @@ PRESETS = [
 ]
 
 
-def _schema_name(sandbox: str) -> str:
+def _schema_name(sandbox: str, prefix: str = "sb_") -> str:
     if not re.fullmatch(r"[a-z0-9_]{1,32}", sandbox):
         raise ValueError("Invalid sandbox name")
-    return f"sb_{sandbox}"
+    return f"{prefix}{sandbox}"
 
 
 def _json_val(v: Any) -> Any:
@@ -395,13 +397,39 @@ ANALYZE customers, products, orders;
 
 
 class PostgresAdapter:
+    """Real PostgreSQL. Extension engines (TimescaleDB, pgvector) subclass this and override
+    the class attributes below plus the `_viz` hook; everything else is shared."""
+
     id = "pg"
     lang = "sql"
     label = "PostgreSQL"
     presets = PRESETS
+    dsn_setting = "PG_DSN"  # attribute of app.config holding the connection string
+    schema_prefix = "sb_"  # each sandbox is the schema <prefix><sandbox>
+    seed_sql = SEED_TABLES_SQL
+    seed_order = SEED_ORDER
+    extra_search_path: tuple[str, ...] = ()  # e.g. ("public",) where extension types and functions live
+
+    def _schema(self, sandbox: str) -> str:
+        return _schema_name(sandbox, self.schema_prefix)
+
+    def _sandbox_of(self, schema: str) -> str:
+        return schema[len(self.schema_prefix):] if schema.startswith(self.schema_prefix) else schema
+
+    def _search_path(self, schema: str) -> psql.Composed:
+        names = [psql.Identifier(schema), *(psql.Identifier(n) for n in self.extra_search_path)]
+        return psql.SQL("SET LOCAL search_path TO {}").format(psql.SQL(", ").join(names))
+
+    async def _viz(self, conn: psycopg.AsyncConnection, schema: str, sandbox: str, tables: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The engine-specific visual for the snapshot (see Viz in contract.py). None for plain PostgreSQL."""
+        return None
+
+    def _modify_root(self, root: dict[str, Any]) -> dict[str, Any]:
+        """The ModifyTable node of a write plan. Extensions that wrap it (TimescaleDB) unwrap it here."""
+        return root
 
     async def _open(self, autocommit: bool = False) -> psycopg.AsyncConnection:
-        return await psycopg.AsyncConnection.connect(config.PG_DSN, autocommit=autocommit)
+        return await psycopg.AsyncConnection.connect(getattr(config, self.dsn_setting), autocommit=autocommit)
 
     async def connect(self) -> None:
         conn = await self._open(autocommit=True)
@@ -420,7 +448,7 @@ class PostgresAdapter:
             return False
 
     async def _ensure_schema(self, conn: psycopg.AsyncConnection, sandbox: str) -> str:
-        schema = _schema_name(sandbox)
+        schema = self._schema(sandbox)
         async with conn.cursor() as cur:
             await cur.execute(
                 "SELECT 1 FROM information_schema.schemata WHERE schema_name = %s",
@@ -432,7 +460,7 @@ class PostgresAdapter:
         return schema
 
     async def _set_session(self, cur: psycopg.AsyncCursor, schema: str, tune_planner: bool = True) -> None:
-        await cur.execute(psql.SQL("SET LOCAL search_path TO {}").format(psql.Identifier(schema)))
+        await cur.execute(self._search_path(schema))
         await cur.execute(psql.SQL("SET LOCAL statement_timeout TO {}").format(psql.Literal(f"{config.STATEMENT_TIMEOUT_MS}ms")))
         await cur.execute("SET LOCAL lock_timeout TO '3000ms'")
         if tune_planner:
@@ -448,14 +476,14 @@ class PostgresAdapter:
         sandbox: str,
         mode: Literal["seeded", "empty"] = "seeded",
     ) -> None:
-        schema = _schema_name(sandbox)
+        schema = self._schema(sandbox)
         async with conn.cursor() as cur:
             await cur.execute(psql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(psql.Identifier(schema)))
             await cur.execute(psql.SQL("CREATE SCHEMA {}").format(psql.Identifier(schema)))
-            await cur.execute(psql.SQL("SET LOCAL search_path TO {}").format(psql.Identifier(schema)))
+            await cur.execute(self._search_path(schema))
             await cur.execute(SEED_DDL)
             if mode == "seeded":
-                await cur.execute(SEED_TABLES_SQL)
+                await cur.execute(self.seed_sql)
         await conn.commit()
 
     async def reset(self, sandbox: str, mode: Literal["seeded", "empty"] = "seeded") -> None:
@@ -508,7 +536,7 @@ class PostgresAdapter:
             (schema, INTERNAL_CHANGE_TABLE),
         )
         raw_tables = await cur.fetchall()
-        raw_tables.sort(key=lambda r: (SEED_ORDER.get(r[1], 100), r[0]))
+        raw_tables.sort(key=lambda r: (self.seed_order.get(r[1], 100), r[0]))
 
         if not raw_tables:
             return {}
@@ -642,7 +670,7 @@ class PostgresAdapter:
         return meta
 
     async def _snapshot_conn(self, conn: psycopg.AsyncConnection, sandbox: str) -> dict[str, Any]:
-        schema = _schema_name(sandbox)
+        schema = self._schema(sandbox)
         async with conn.cursor() as cur:
             meta = await self._catalog(cur, schema)
         tables: list[dict[str, Any]] = []
@@ -666,7 +694,11 @@ class PostgresAdapter:
                     "rows": rows,
                     "indexes": info["indexes"],
                 })
-        return {"kind": "tables", "tables": tables}
+        snap: dict[str, Any] = {"kind": "tables", "tables": tables}
+        viz = await self._viz(conn, schema, sandbox, tables)
+        if viz:
+            snap["viz"] = viz
+        return snap
 
     async def snapshot(self, sandbox: str) -> dict[str, Any]:
         async with await self._open(autocommit=False) as conn:
@@ -682,7 +714,7 @@ class PostgresAdapter:
         if not stmts:
             return []
 
-        schema = _schema_name(sandbox)
+        schema = self._schema(sandbox)
         diags: list[Diagnostic] = []
         async with await self._open(autocommit=False) as conn:
             await self._ensure_schema(conn, sandbox)
@@ -1170,7 +1202,7 @@ class PostgresAdapter:
             exp_row = await cur.fetchone()
             plan_ms = round((time.perf_counter() - t_p0) * 1000.0, 4)
             plan_doc = exp_row[0][0] if isinstance(exp_row[0], list) else json.loads(exp_row[0])[0]
-            root = plan_doc["Plan"]
+            root = self._modify_root(plan_doc["Plan"])
             t_e0 = time.perf_counter()
             await cur.execute(stmt)
             exec_ms = round((time.perf_counter() - t_e0) * 1000.0, 4)
@@ -1183,7 +1215,7 @@ class PostgresAdapter:
             await cur.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + stmt)
             exp_row = await cur.fetchone()
             plan_doc = exp_row[0][0] if isinstance(exp_row[0], list) else json.loads(exp_row[0])[0]
-            root = plan_doc["Plan"]
+            root = self._modify_root(plan_doc["Plan"])
             plan_ms = round(float(plan_doc.get("Planning Time", 0.0)), 4)
             exec_ms = round(float(plan_doc.get("Execution Time", 0.0)), 4)
             triggers = plan_doc.get("Triggers") or []
@@ -1256,7 +1288,7 @@ class PostgresAdapter:
             await conn.commit()
             commit_ms = round((time.perf_counter() - t_c0) * 1000.0, 4)
 
-        snap = await self._snapshot_conn(conn, sandbox_from_schema(schema))
+        snap = await self._snapshot_conn(conn, self._sandbox_of(schema))
 
         n = len(changed_ids)
         if kw == "INSERT" and target_tbl:
@@ -1595,7 +1627,7 @@ class PostgresAdapter:
             yield Error(message="Nothing to run. Type a query first.")
             return
 
-        schema = _schema_name(sandbox)
+        schema = self._schema(sandbox)
         async with await self._open(autocommit=False) as conn:
             await self._ensure_schema(conn, sandbox)
             await conn.rollback()  # start clean

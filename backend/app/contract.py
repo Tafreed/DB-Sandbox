@@ -46,6 +46,54 @@ class Release(BaseModel):
     ids: list[Id]
 
 
+# ---- engine visuals: the optional "viz" of a tables snapshot (mirrors Viz in frontend/src/types.ts) ----
+
+class ChunkInfo(BaseModel):
+    name: str
+    from_: str = Field(alias="from")
+    to: str
+    rows: int
+    compressed: bool
+
+    model_config = {"populate_by_name": True}
+
+
+class SeriesPoint(BaseModel):
+    id: Id
+    ts: str
+    key: str
+    value: float
+
+
+class ChunksViz(BaseModel):
+    """A TimescaleDB hypertable's chunks and readings, for the interactive chunk diagram."""
+    kind: Literal["chunks"] = "chunks"
+    table: str
+    timeColumn: str
+    seriesColumn: str
+    valueColumn: str
+    chunks: list[ChunkInfo]
+    series: list[SeriesPoint]
+    scanned: list[str] | None = None
+
+
+class VectorPoint(BaseModel):
+    id: Id
+    label: str
+    vec: list[float]
+
+
+class VectorsViz(BaseModel):
+    """One vector column's embeddings for the 3D view; query/nearest come from the last similarity search."""
+    kind: Literal["vectors"] = "vectors"
+    table: str
+    column: str
+    dims: int
+    points: list[VectorPoint]
+    query: list[float] | None = None
+    nearest: list[Id] | None = None
+
+
 class Data(BaseModel):
     """A fresh snapshot (EngineData, see types.ts) after a write, so the view updates mid-replay."""
     type: Literal["data"] = "data"
@@ -114,9 +162,11 @@ class EngineAdapter(Protocol):
       docs:   {"kind":"docs","collections":[{"name","docs":[...],"indexes":["field",...]}]}
       kv:     {"kind":"kv","keys":[{"key","type","value","ttl"}]}
       graph:  {"kind":"graph","nodes":[{"id","label","props","x","y"}],"edges":[{"id","type","from","to"}]}
+    A tables snapshot may also carry "viz": ChunksViz (TimescaleDB) or VectorsViz (pgvector),
+    serialised with model_dump(by_alias=True, exclude_none=True).
     """
 
-    id: str          # "pg" | "mongo" | "redis" | "neo" (same ids as the frontend)
+    id: str          # "pg" | "mongo" | "redis" | "neo" | "ts" | "vec" (same ids as the frontend)
     lang: str        # "sql" | "mongo" | "redis" | "cypher"
     label: str
     presets: list[Preset]

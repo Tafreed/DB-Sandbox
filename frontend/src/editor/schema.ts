@@ -16,8 +16,12 @@ function derive<K extends EngineData['kind'], T>(id: EngineId, kind: K, build: (
   return cache.get(d) as T
 }
 
+/** The SQL engine the editor is serving: the selected engine if it speaks SQL, else plain Postgres. */
+const SQL_ENGINES: EngineId[] = ['pg', 'ts', 'vec']
+const sqlEngine = (): EngineId => { const e = useStore.getState().engine; return SQL_ENGINES.includes(e) ? e : 'pg' }
+
 /** Tables with columns, pk/fk flags and indexes, from {kind:'tables'}. */
-export const sqlTables = () => derive('pg', 'tables', d => {
+export const sqlTables = () => derive(sqlEngine(), 'tables', d => {
   const out: Record<string, SqlTable> = {}
   for (const t of d.tables) {
     const indexes = t.indexes?.length ? t.indexes : t.columns.filter(c => c.indexed).map(c => ({ name: c.indexed!, column: c.name }))

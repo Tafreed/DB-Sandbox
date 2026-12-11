@@ -1,5 +1,7 @@
 # Real engines for DB Sandbox. Start the MVP set with:
 #   docker compose --profile core up -d
+# TimescaleDB and pgvector (one PostgreSQL with both extensions) run in their own profile:
+#   docker compose --profile pgfamily up -d
 # Host ports are non-standard so they never clash with databases you already run.
 # Memory is capped so the whole core set stays around 2-2.5 GB.
 
@@ -61,3 +63,21 @@ services:
       test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null || exit 1"]
       interval: 5s
       retries: 30
+
+  # TimescaleDB (time-series) and pgvector (vector) share one PostgreSQL with both extensions.
+  pgfamily:
+    profiles: [pgfamily]
+    image: timescale/timescaledb-ha:pg17
+    environment:
+      POSTGRES_USER: sandbox
+      POSTGRES_PASSWORD: sandbox
+      POSTGRES_DB: sandbox
+      TIMESCALEDB_TELEMETRY: "off"
+    volumes:
+      - ./docker/pgfamily/init.sql:/docker-entrypoint-initdb.d/10-extensions.sql:ro
+    ports: ["54321:5432"]
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sandbox -d sandbox && psql -U sandbox -d sandbox -tAc \"SELECT 1 FROM pg_extension WHERE extname = 'vector'\" | grep -q 1"]
+      interval: 3s
+      retries: 40

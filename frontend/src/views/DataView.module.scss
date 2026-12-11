@@ -54,3 +54,6 @@
 .swProduct { background: var(--panel2); border: 1.5px solid var(--mint); }
 .animFlow { stroke-dasharray: 7 5; animation: flow .6s linear infinite; }
 @keyframes flow { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+
+// engine visual (time chunks, vector space) above the tables
+.vizStack { display: flex; flex-direction: column; gap: 16px; }

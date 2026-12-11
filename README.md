@@ -5,7 +5,7 @@ A hands-on app for learning how databases work. You run queries and watch what h
 ## What you can do
 
 - **Learn:** short video clips on 10 database types, and 10 query languages with examples you can run.
-- **Sandbox:** write queries for PostgreSQL, MongoDB, Redis (including Lua scripts) and Neo4j, with autocomplete and error hints. The data view animates every row the query touches, and three tabs explain the run: in plain words, the plan with timings, and the result.
+- **Sandbox:** write queries for PostgreSQL, MongoDB, Redis (including Lua scripts), Neo4j, TimescaleDB and pgvector, with autocomplete and error hints. TimescaleDB gets an interactive chunk diagram, and pgvector a 3D view of the embeddings you can rotate and zoom. The data view animates every row the query touches, and three tabs explain the run: in plain words, the plan with timings, and the result.
 - **Labs:**
   - **Concurrency:** two transactions side by side, with row locks, waits and deadlocks.
   - **Isolation levels:** which anomalies each isolation level allows, from real runs.
@@ -35,7 +35,7 @@ Open [http://localhost:5173](http://localhost:5173).
 
 ### With real databases
 
-Queries and labs run on real PostgreSQL, MongoDB, Redis and Neo4j, with real plans, timings and locks.
+Queries and labs run on real PostgreSQL, MongoDB, Redis, Neo4j, TimescaleDB and pgvector, with real plans, timings and locks.
 
 You also need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running) and [uv](https://docs.astral.sh/uv/), which installs Python 3.12 for you. The four databases are capped at about 2.5 GB of memory in total.
 
@@ -44,6 +44,11 @@ You also need [Docker Desktop](https://www.docker.com/products/docker-desktop/) 
    docker compose --profile core up -d --wait
    ```
    They use uncommon ports so they don't clash with databases you already have: PostgreSQL `54320`, MongoDB `27018`, Redis `63790`, Neo4j `7475` and `7688`.
+
+   For TimescaleDB and pgvector, also start their PostgreSQL (port `54321`, about 1.5 GB to download the first time):
+   ```bash
+   docker compose --profile pgfamily up -d --wait
+   ```
 
 2. Start the backend, in a new terminal:
    ```bash
@@ -63,7 +68,7 @@ Open [http://localhost:5173](http://localhost:5173). The sidebar shows "live bac
 When you're done, stop the databases:
 
 ```bash
-docker compose --profile core stop
+docker compose --profile core --profile pgfamily stop
 ```
 
 Your data is kept. Use `down` instead of `stop` to remove the containers.

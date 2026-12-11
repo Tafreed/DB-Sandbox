@@ -2,7 +2,7 @@
 
 DB Sandbox is a React app that runs queries and replays what the database did: which rows were scanned, read, written or locked, how long each step took, and a plain-language explanation. It runs in two modes:
 
-- **Mock mode** (default): everything runs in the browser. In-browser engines imitate PostgreSQL, MongoDB, Redis and Neo4j, and their timings are labelled "simulated".
+- **Mock mode** (default): everything runs in the browser. In-browser engines imitate PostgreSQL, MongoDB, Redis, Neo4j, TimescaleDB and pgvector, and their timings are labelled "simulated".
 - **Live mode** (`VITE_BACKEND=live`): the same UI calls a FastAPI backend, which runs the query on real databases in Docker and turns what each engine reports into events.
 
 Both modes speak the same contract, a list of `ExecEvent`s, so the UI doesn't know or care where the events came from.
@@ -26,7 +26,7 @@ flowchart TB
   subgraph Backend["backend/ (FastAPI, Python 3.12, uv)"]
     direction LR
     Main["main.py<br/>engine and sandbox routes"]
-    Adapters["adapters/<br/>postgres, mongo,<br/>redis_kv, neo4j_graph"]
+    Adapters["adapters/<br/>postgres, mongo, redis_kv,<br/>neo4j_graph, timescale,<br/>pgvector_engine"]
     Labs["Lab routers<br/>concurrency, index_lab, mvcc,<br/>durability, cdc"]
     Contract["contract.py<br/>ExecEvent models"]
     Main --> Adapters
@@ -34,17 +34,18 @@ flowchart TB
     Labs -.-> Contract
   end
 
-  subgraph Docker["Docker: docker compose --profile core"]
+  subgraph Docker["Docker: profiles core and pgfamily"]
     direction LR
     PG[("PostgreSQL 17<br/>:54320")]
     MG[("MongoDB 8 rs0<br/>:27018")]
     RD[("Redis 7.4<br/>:63790")]
     N4[("Neo4j 5.26<br/>:7688")]
+    PX[("TimescaleDB + pgvector<br/>:54321")]
   end
 
   Live -- "HTTP JSON (+ WebSocket)" --> Main
   Live -- "HTTP JSON" --> Labs
-  Adapters --> PG & MG & RD & N4
+  Adapters --> PG & MG & RD & N4 & PX
   Labs -- "all labs; the crash lab also<br/>kills and restarts the container" --> PG
   Labs -. "CDC level 2" .-> RD & MG
 ```
@@ -101,7 +102,7 @@ While you type, the editor also calls `validate` (debounced) and draws the retur
 | `error` | The engine's own error message | Error box and narration |
 | `done` | Rows examined, rows out, locks held | Metrics cards |
 
-`EngineData` (the `data` event and `GET /data`) has one shape per kind of database: `tables` (Postgres), `docs` (MongoDB), `kv` (Redis) and `graph` (Neo4j).
+`EngineData` (the `data` event and `GET /data`) has one shape per kind of database: `tables` (Postgres, TimescaleDB, pgvector), `docs` (MongoDB), `kv` (Redis) and `graph` (Neo4j). A `tables` snapshot can also carry a `viz`: the chunks of a TimescaleDB hypertable (with the chunks the last query scanned), or the embeddings of a pgvector column (with the last query vector and its nearest rows). The data view draws it above the tables.
 
 ### Where live events come from
 
@@ -113,6 +114,8 @@ Live adapters build events from what the engine reports, never from scripts:
 | MongoDB | `explain('executionStats')` stage tree | The documents a write matched | The documents a write locks |
 | Redis | `SLOWLOG` in microseconds (round trip if there's no entry) | Keyspace notifications | None (single-threaded, no row locks) |
 | Neo4j | `PROFILE` operators | Returned ids and a before/after diff | None |
+| TimescaleDB | PostgreSQL's, plus chunk scans relabelled and chunk exclusion counted from the plan and `timescaledb_information.chunks` | AFTER ROW change trigger; chunk drops and compression from the chunk catalog before and after | `pg_locks` |
+| pgvector | PostgreSQL's, with HNSW / IVFFlat index scans and distance sorts explained | AFTER ROW change trigger | `pg_locks` |
 
 The CDC lab reads changes separately, from a Postgres logical replication slot.
 
@@ -149,7 +152,7 @@ flowchart TB
   App["App.tsx<br/>sidebar, header, screen switch"]
   App --> Screens["screens/<br/>one file + .module.scss each"]
   App --> Theme["themes.ts + styles/_tokens.scss<br/>data-palette / data-theme on html"]
-  Screens --> Views["views/DataView.tsx<br/>tables, documents, keys, graph,<br/>link connectors"]
+  Screens --> Views["views/DataView.tsx<br/>tables, documents, keys, graph,<br/>TimeChunks, VectorSpace (three.js)"]
   Screens --> Exec["exec/<br/>ExecPanel, PlainWords, narrate.ts"]
   Screens --> Editor["editor/<br/>QueryEditor, monaco.ts, intellisense.ts"]
   Screens --> Learn["learn/<br/>content.ts, VideoPlayer"]

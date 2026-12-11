@@ -5,6 +5,7 @@ import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api'
 import { MONGO_METHODS, MONGO_OPS, fieldPaths } from '../data/mock/mongo'
 import { REDIS_CMDS } from '../data/mock/redis'
 import { NOT_ALIAS, aliasMap } from '../data/mock/sqlutil'
+import { useStore } from '../store'
 import { graph, mongoColls, redisKeys, sqlTables } from './schema'
 
 const SQL_KW = ['SELECT', 'FROM', 'WHERE', 'JOIN', 'LEFT JOIN', 'INNER JOIN', 'ON', 'GROUP BY', 'ORDER BY', 'HAVING', 'LIMIT', 'DISTINCT', 'AS', 'AND', 'OR', 'NOT', 'IN', 'IS NULL', 'IS NOT NULL', 'LIKE', 'ASC', 'DESC', 'INSERT INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE FROM', 'CREATE TABLE', 'CREATE INDEX', 'DROP INDEX', 'DROP TABLE', 'BEGIN', 'COMMIT', 'ROLLBACK', 'EXPLAIN', 'FOR UPDATE']
@@ -18,6 +19,22 @@ const SQL_FN: Record<string, [string, string]> = {
   LOWER: ['LOWER(text) → text', 'Converts to lower case.'],
   UPPER: ['UPPER(text) → text', 'Converts to upper case.'],
 }
+/** Functions from PostgreSQL extensions, offered when that engine is selected (lower case, as they are usually written). */
+const EXT_FN: Record<string, { engine: string; sig: string; doc: string; snippet: string }> = {
+  time_bucket: { engine: 'ts', sig: "time_bucket(width interval, ts timestamptz) → timestamptz", doc: 'Rounds each timestamp down to a fixed window (5 minutes, 1 hour, 1 day) so you can GROUP BY it.', snippet: "time_bucket('${1:1 hour}', ${2:ts})" },
+  create_hypertable: { engine: 'ts', sig: "create_hypertable(table regclass, time_column name) → record", doc: 'Turns a table into a hypertable, stored in time chunks (7 days by default; this sandbox uses 1 day for readings).', snippet: "create_hypertable('${1:table}', '${2:ts}')" },
+  show_chunks: { engine: 'ts', sig: "show_chunks(hypertable, older_than => interval) → setof regclass", doc: 'Lists the chunks of a hypertable, optionally only those older than a cut-off.', snippet: "show_chunks('${1:readings}')" },
+  drop_chunks: { engine: 'ts', sig: "drop_chunks(hypertable, older_than => interval) → setof text", doc: 'Drops whole chunks older than the cut-off: instant retention, no row-by-row DELETE.', snippet: "drop_chunks('${1:readings}', older_than => INTERVAL '${2:7 days}')" },
+  compress_chunk: { engine: 'ts', sig: "compress_chunk(chunk regclass, if_not_compressed => bool) → regclass", doc: 'Rewrites a chunk into compressed column batches. Usually used with show_chunks(...).', snippet: 'compress_chunk(${1:c}, if_not_compressed => true)' },
+  add_retention_policy: { engine: 'ts', sig: "add_retention_policy(hypertable, drop_after interval) → integer", doc: 'Schedules a background job that drops chunks older than the given age.', snippet: "add_retention_policy('${1:readings}', INTERVAL '${2:90 days}')" },
+  add_compression_policy: { engine: 'ts', sig: "add_compression_policy(hypertable, compress_after interval) → integer", doc: 'Schedules a background job that compresses chunks older than the given age.', snippet: "add_compression_policy('${1:readings}', INTERVAL '${2:7 days}')" },
+  vector_l2_ops: { engine: 'vec', sig: 'operator class for <-> (Euclidean distance)', doc: 'Build an HNSW or IVFFlat index with this to speed up ORDER BY col <-> query.', snippet: 'vector_l2_ops' },
+  vector_cosine_ops: { engine: 'vec', sig: 'operator class for <=> (cosine distance)', doc: 'Build an HNSW or IVFFlat index with this to speed up ORDER BY col <=> query.', snippet: 'vector_cosine_ops' },
+  vector_ip_ops: { engine: 'vec', sig: 'operator class for <#> (negative inner product)', doc: 'Build an HNSW or IVFFlat index with this to speed up ORDER BY col <#> query.', snippet: 'vector_ip_ops' },
+  hnsw: { engine: 'vec', sig: 'USING hnsw (column opclass)', doc: 'A layered graph of vectors: fast approximate nearest-neighbour search. Use the operator class that matches your distance.', snippet: 'hnsw (${1:embedding} ${2:vector_l2_ops})' },
+  vector: { engine: 'vec', sig: 'vector(n)', doc: 'A column type holding an embedding of n numbers, written like [0.1,0.2,0.3]. Distances: <-> Euclidean, <=> cosine, <#> negative inner product.', snippet: 'vector(${1:3})' },
+}
+
 const SQL_DOCS: Record<string, string> = {
   SELECT: 'Reads rows. Plain SELECTs take no row locks: MVCC gives them a consistent snapshot.',
   JOIN: 'Combines rows from two tables. PostgreSQL picks nested loop, hash or merge join from its cost estimates.',
@@ -85,6 +102,8 @@ export function registerIntellisense(monaco: typeof Monaco) {
       const suggestions: Monaco.languages.CompletionItem[] = [
         ...SQL_KW.map(k => ({ label: k, kind: K.Keyword, range, insertText: k + ' ', sortText: '3' + k })),
         ...Object.entries(SQL_FN).map(([f, [sig, doc]]) => ({ label: f, kind: K.Function, range, insertText: `${f}($1)`, insertTextRules: Snip, detail: sig, documentation: doc, sortText: '2' + f })),
+        ...Object.entries(EXT_FN).filter(([, f]) => f.engine === useStore.getState().engine).map(([f, x]) => ({ label: f, kind: K.Function, range, insertText: x.snippet, insertTextRules: Snip, detail: x.sig, documentation: x.doc, sortText: '1' + f })),
+        ...(useStore.getState().engine === 'vec' ? [{ label: 'nearest', kind: K.Snippet, range, insertText: "ORDER BY ${1:embedding} <-> '${2:[0.85,0.15,0.10]}'\nLIMIT ${3:3}", insertTextRules: Snip, detail: 'ORDER BY distance LIMIT k: the k nearest vectors', documentation: '<-> Euclidean distance, <=> cosine distance, <#> negative inner product', sortText: '4' }] : []),
         ...tables.map(n => ({ label: n, kind: K.Class, range, insertText: n, detail: 'table', sortText: '2' + n })),
         ...Object.entries(A).filter(([a, tb]) => a !== tb).map(([a, tb]) => ({ label: a, kind: K.Variable, range, insertText: a, detail: `alias of ${tb}`, sortText: '1' + a })),
         ...refTables.flatMap(tb => meta[tb].columns.map(c => colItem(tb, c))),
@@ -118,6 +137,8 @@ export function registerIntellisense(monaco: typeof Monaco) {
       if (A[w.word] && A[w.word] !== w.word) return { range, contents: [{ value: `alias for table **${A[w.word]}**` }] }
       const up = w.word.toUpperCase()
       if (SQL_FN[up]) return { range, contents: [{ value: '`' + SQL_FN[up][0] + '`' }, { value: SQL_FN[up][1] }] }
+      const ext = EXT_FN[w.word.toLowerCase()]
+      if (ext) return { range, contents: [{ value: '`' + ext.sig + '`' }, { value: ext.doc }] }
       if (SQL_DOCS[up]) return { range, contents: [{ value: `**${up}**` }, { value: SQL_DOCS[up] }] }
       return null
     },

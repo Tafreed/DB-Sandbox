@@ -2,19 +2,14 @@
 
 Everything not built yet. Nothing here starts until the user asks for it. Updated 2026-12-11.
 
-The four core engines (PostgreSQL, MongoDB, Redis, Neo4j) run live with real plans, timings and locks, and all six labs, Challenges and Compare work on them. What's left:
+Six engines (PostgreSQL, MongoDB, Redis, Neo4j, TimescaleDB, pgvector) run live with real plans, timings and locks, and all six labs, Challenges and Compare work on the core four. What's left:
 
 ## More database types
 
-Six of the ten types in the Learn tab still show "coming". Their preview text and lab ideas are in `frontend/src/data/engines.ts` (the `preview` field). Each needs a mock engine, a live adapter in `backend/app/adapters/`, a data view, editor support and Learn examples marked runnable.
+Four of the ten types in the Learn tab still show "coming" (TimescaleDB and pgvector were built on 2026-12-11). Their preview text and lab ideas are in `frontend/src/data/engines.ts` (the `preview` field). Each needs a mock engine, a live adapter in `backend/app/adapters/`, a data view, editor support and Learn examples marked runnable.
 
-### Phase 2: the Postgres family
-- **Time-series, TimescaleDB:** a `sensor_readings` hypertable; inserts land in the newest chunk, `time_bucket()` scans only the chunks it needs, and compression and retention show per chunk.
-- **Vector, pgvector:** product embeddings with an HNSW index; compare exact and approximate nearest-neighbour search for recall and time.
-- **Spatial, PostGIS:** stores and delivery zones on a map; `ST_DWithin` uses a GiST index, and the map highlights the bounding boxes it checked.
-- **How:** one `timescale/timescaledb-ha` container with a separate database for each, in a new compose profile (`pgfamily`).
-
-### Phase 3: distributed engines
+### Phase 3: PostGIS and the distributed engines
+- **Spatial, PostGIS:** stores and delivery zones on a map; `ST_DWithin` uses a GiST index, and the map highlights the bounding boxes it checked. PostGIS can join the existing `pgfamily` container (the timescaledb-ha image already includes it) and follow the same pattern as `timescale.py` / `mock/pgx/ts.ts`.
 - **Wide-column, Cassandra:** a write goes to a coordinator and replicates, consistency levels (ONE, QUORUM, ALL) can be tuned, and timings come from `TRACING ON`.
 - **Search engine, Elasticsearch:** an inverted index over product reviews, BM25 scoring, and results merged from shards; timings come from the profile API.
 - **NewSQL, CockroachDB:** tables split into ranges across 3 nodes, writes wait for a Raft quorum, and contending transactions retry automatically.

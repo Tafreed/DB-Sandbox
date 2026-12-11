@@ -2,6 +2,8 @@
 import os
 
 PG_DSN = os.getenv("PG_DSN", "postgresql://sandbox:sandbox@localhost:54320/sandbox")
+# TimescaleDB + pgvector (docker compose --profile pgfamily)
+PGX_DSN = os.getenv("PGX_DSN", "postgresql://sandbox:sandbox@localhost:54321/sandbox")
 MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27018/?replicaSet=rs0&directConnection=true")
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:63790/0")
 NEO4J_URL = os.getenv("NEO4J_URL", "bolt://localhost:7688")

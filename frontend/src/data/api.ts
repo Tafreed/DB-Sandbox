@@ -9,8 +9,8 @@ export const BACKEND_MODE: 'mock' | 'live' = (import.meta.env.VITE_BACKEND as an
 export const IS_LIVE = BACKEND_MODE === 'live'
 
 /** The engines the Sandbox can run (the others are previews of later phases). */
-export const SANDBOX_ENGINES: EngineId[] = ['pg', 'mongo', 'redis', 'neo']
-export const LANG: Partial<Record<EngineId, Lang>> = { pg: 'sql', mongo: 'mongo', redis: 'redis', neo: 'cypher' }
+export const SANDBOX_ENGINES: EngineId[] = ['pg', 'mongo', 'redis', 'neo', 'ts', 'vec']
+export const LANG: Partial<Record<EngineId, Lang>> = { pg: 'sql', mongo: 'mongo', redis: 'redis', neo: 'cypher', ts: 'sql', vec: 'sql' }
 
 /**
  * loading: still asking the API · ok: ready · down: the adapter exists but its database doesn't answer ·
@@ -94,5 +94,6 @@ export const api = {
   },
 }
 
-/** The docker compose service for each engine (docker-compose.yml, profile "core"). */
-export const DOCKER_SERVICE: Partial<Record<EngineId, string>> = { pg: 'postgres', mongo: 'mongo', redis: 'redis', neo: 'neo4j' }
+/** The docker compose service for each engine (docker-compose.yml; profile "core", or "pgfamily" for ts and vec). */
+export const DOCKER_SERVICE: Partial<Record<EngineId, string>> = { pg: 'postgres', mongo: 'mongo', redis: 'redis', neo: 'neo4j', ts: 'pgfamily', vec: 'pgfamily' }
+export const DOCKER_PROFILE: Partial<Record<EngineId, string>> = { ts: 'pgfamily', vec: 'pgfamily' }

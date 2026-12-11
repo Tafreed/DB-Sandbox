@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { ENGINES, info } from '../data/engines'
-import { DOCKER_SERVICE, IS_LIVE, LANG, api, type Health } from '../data/api'
+import { DOCKER_PROFILE, DOCKER_SERVICE, IS_LIVE, LANG, api, type Health } from '../data/api'
 import { API_URL } from '../data/live'
 import { DataView } from '../views/DataView'
 import { ExecPanel } from '../exec/ExecPanel'
@@ -181,7 +181,7 @@ function EngineDown({ id, health }: { id: EngineId; health: Health }) {
   if (health === 'loading') return <Panel><div className="coming"><span className="kicker">{e.type}</span><h2>{e.engine}</h2><p className="faint">Connecting to the backend…</p></div></Panel>
   const cmd = health === 'offline'
     ? `cd backend && uv run uvicorn app.main:app --port ${new URL(API_URL).port || 8000}`
-    : `docker compose --profile core up -d --wait ${DOCKER_SERVICE[id]}`
+    : `docker compose --profile ${DOCKER_PROFILE[id] ?? 'core'} up -d --wait ${DOCKER_SERVICE[id]}`
   const why = {
     offline: <>The API at <span className="mono">{API_URL}</span> isn't answering. Start it from the project folder:</>,
     down: <>The backend is running, but {e.engine} doesn't answer{healthMsg[id] ? <> (<span className="mono">{healthMsg[id]}</span>)</> : null}. Start its container (Docker Desktop must be running):</>,
@@ -194,7 +194,7 @@ function EngineDown({ id, health }: { id: EngineId; health: Health }) {
         <span className="kicker">live backend · {e.type}</span>
         <h2>{e.engine} isn't available</h2>
         <p>{why}</p>
-        <pre className={cx('plan code', css.cmd)}>{health === 'missing' ? `docker compose --profile core up -d --wait ${DOCKER_SERVICE[id]}` : cmd}</pre>
+        <pre className={cx('plan code', css.cmd)}>{health === 'missing' ? `docker compose --profile ${DOCKER_PROFILE[id] ?? 'core'} up -d --wait ${DOCKER_SERVICE[id]}` : cmd}</pre>
         <button onClick={retry} disabled={busy}><Icon n="refresh" />{busy ? 'Checking…' : 'Check again'}</button>
       </div>
     </Panel>

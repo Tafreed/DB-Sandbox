@@ -4,6 +4,8 @@ import type { EngineData, NodeData, EdgeData, TableData } from '../types'
 import { hlKey, useStore } from '../store'
 import { Icon , cssVars, cx } from '../ui'
 import css from './DataView.module.scss'
+import { TimeChunks } from './TimeChunks'
+import { VectorSpace } from './VectorSpace'
 
 type Hl = Record<string, { kind: string; by?: string }>
 type Tone = 'sky' | 'mint' | 'gold' | 'coral' | 'lilac'
@@ -203,7 +205,16 @@ export function DataView({ data, hlOverride, compact }: { data: EngineData | und
   const steps = useStore(s => s.steps)
   const hl = hlOverride ?? storeHl
   if (!data) return <div className="empty">No data</div>
-  if (data.kind === 'tables') return <Tables tables={data.tables} hl={hl} compact={compact} steps={hlOverride ? [] : steps} />
+  if (data.kind === 'tables') {
+    const tables = <Tables tables={data.tables} hl={hl} compact={compact} steps={hlOverride ? [] : steps} />
+    if (!data.viz || compact) return tables
+    return (
+      <div className={css.vizStack}>
+        {data.viz.kind === 'chunks' ? <TimeChunks viz={data.viz} /> : <VectorSpace viz={data.viz} />}
+        {tables}
+      </div>
+    )
+  }
   if (data.kind === 'docs') return <Docs data={data} hl={hl} steps={hlOverride ? [] : steps} />
   if (data.kind === 'kv') return <Kv data={data} hl={hl} />
   return <Graph nodes={data.nodes} edges={data.edges} hl={hl} />

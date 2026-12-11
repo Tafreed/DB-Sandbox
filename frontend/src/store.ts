@@ -61,7 +61,7 @@ export const useStore = create<State>((set, get) => ({
   setPalette: palette => { try { localStorage.setItem('dbs-theme-id', palette) } catch {} set({ palette, theme: themeInfo(palette).mode }) },
   sideAuto: (() => { try { return localStorage.getItem('dbs-side-auto') === 'on' } catch { return false } })(),
   setSideAuto: on => { try { localStorage.setItem('dbs-side-auto', on ? 'on' : 'off') } catch {} set({ sideAuto: on }) },
-  dataset: { pg: 'seeded', mongo: 'seeded', redis: 'seeded', neo: 'seeded' } as any,
+  dataset: { pg: 'seeded', mongo: 'seeded', redis: 'seeded', neo: 'seeded', ts: 'seeded', vec: 'seeded' } as any,
   ...api.initial(),
   healthMsg: {},
   hl: {}, steps: [], result: null, error: null, metrics: null, running: false, speed: 1, history: [], queries: {}, runId: 0,

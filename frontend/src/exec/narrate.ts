@@ -33,6 +33,43 @@ const REDIS_WORDS: Record<string, string> = {
 export function plainStep(label: string, detail?: string, repeat = false): Plain {
   let m: RegExpMatchArray | null
   if (label === 'Parse and plan') return { text: 'The database read your query, checked that it makes sense, and worked out the cheapest way to run it.' }
+  // TimescaleDB
+  if ((m = label.match(/^(?:Custom Scan \(ChunkAppend\) on|Append chunks of|Chunk exclusion on) (\w+)/))) {
+    const c = detail?.match(/Chunks excluded: (\d+) of (\d+)/)
+    const [ex, total] = c ? [+c[1], +c[2]] : [0, 0]
+    const planning = label.startsWith('Chunk exclusion') ? ' while planning' : ''
+    if (c && ex > 0) return { text: `${m[1]} is split into ${total} chunks, one per day. Your time filter only overlaps ${total - ex} of them, so it skipped the other ${ex}${planning} without opening them. This is chunk exclusion: it keeps time-series queries fast however much old data piles up.` }
+    return { text: `${m[1]} is split into ${total || 'several'} chunks, one per day. Nothing in your query rules any of them out, so it opened all of them.` }
+  }
+  if ((m = label.match(/^Index Scan on chunk (\d+) of (\w+)/))) {
+    const rows = detail?.match(/(\d+) of (\d+) rows/)
+    if (repeat) return { text: `Same in chunk ${m[1]}${rows ? `: ${rows[1]} of ${rows[2]} rows` : ''}.` }
+    return { text: `In chunk ${m[1]}, it used the chunk's own time index to jump straight to the matching rows${rows ? `, reading ${rows[1]} of ${rows[2]}` : ''}.` }
+  }
+  if ((m = label.match(/^Seq Scan on chunk (\d+) of (\w+)/))) return { text: repeat ? `Then it read every row of chunk ${m[1]} too.` : `It read every row of chunk ${m[1]}, one by one.` }
+  if ((m = label.match(/^Custom Scan \(DecompressChunk\) on chunk (\d+)/))) return { text: `Chunk ${m[1]} is compressed, so it unpacked the column batches on the fly before checking the rows.` }
+  if ((m = label.match(/^Route rows to chunks of (\w+) by (\w+)/))) return { text: `It looked at each new row's ${m[2]} and sent it to the chunk that covers that day.` }
+  if ((m = label.match(/^Create chunk (\d+) of (\w+)/))) return { text: `No chunk covered that day yet, so it created chunk ${m[1]} for it.` }
+  if ((m = label.match(/^Compress chunk (\d+) of (\w+)/))) return { text: `It rewrote chunk ${m[1]} into compressed column batches. Old data takes a fraction of the space and can still be queried.` }
+  if ((m = label.match(/^Decompress chunk (\d+) of (\w+)/))) return { text: `It unpacked chunk ${m[1]} back into plain rows.` }
+  if ((m = label.match(/^Drop chunk (\d+) of (\w+)/))) return { text: `It dropped chunk ${m[1]} whole: all its rows vanished at once, which is far faster than deleting them one by one.` }
+  if ((m = label.match(/^(drop_chunks|compress_chunk|decompress_chunk)\(\) on (\w+)/))) return { text: `That was the time for the whole ${m[1]}() call, covering the chunk steps above.` }
+  if ((m = label.match(/^Find chunks of (\w+)/))) return { text: `It listed the chunks of ${m[1]} that end before the cut-off.` }
+  if ((m = label.match(/^List chunks of (\w+)/))) return { text: `It listed the chunks of ${m[1]}.` }
+  if ((m = label.match(/^Convert (\w+) into a hypertable/))) return { text: `It turned ${m[1]} into a hypertable: from now on its rows are split into time chunks automatically.` }
+  if ((m = label.match(/^Enable compression on (\w+)/))) return { text: `It switched on compression for ${m[1]}, so old chunks can be packed into column batches.` }
+  if (/^Schedule a background (retention|compression) job|^(add|remove)_(retention|compression)_policy\(\)/.test(label)) return { text: 'It scheduled a background job that keeps old chunks in check automatically, so you never have to remember to clean up.' }
+  // pgvector
+  if ((m = label.match(/^Index Scan using (\S+) on (\w+)/)) && /^(HNSW|IVFFLAT) search/i.test(detail ?? '')) {
+    const ivf = /^IVFFLAT/i.test(detail ?? '')
+    return { text: ivf
+      ? `It used the IVFFlat index ${m[1]}: it only checked the few lists of vectors closest to your query, instead of every row. Fast, and usually right.`
+      : `It used the HNSW index ${m[1]}, a layered map of the vectors. It started at the top layer and hopped toward closer and closer vectors, checking only a handful instead of all of them. The answer is approximate, but usually exactly right.` }
+  }
+  if ((m = label.match(/^Seq Scan on (\w+)/)) && /^Computes the distance/.test(detail ?? '')) return { text: `It compared your query vector with the embedding of every row in ${m[1]} and worked out how far apart each one is. Without a vector index for this kind of distance, it has to check them all.` }
+  if (label === 'Sort' && /heapsort/i.test(detail ?? '')) return { text: 'While going through the distances it kept only the closest few (a top-N heapsort), instead of sorting everything.' }
+  if ((m = label.match(/^Build HNSW graph (\S+)/))) return { text: `It built the HNSW index ${m[1]}: every vector is linked to its nearest neighbours in several layers, like a road map with motorways on top and local streets below. It takes longer to build than a B-tree, but similarity searches become fast.` }
+  if ((m = label.match(/^Build IVFFlat lists (\S+)/))) return { text: `It built the IVFFlat index ${m[1]} by grouping similar vectors into lists. A search then only looks inside the closest lists.` }
   if ((m = label.match(/^Index Scan using (\S+) on (\w+)/))) {
     const rows = detail?.match(/(\d+) of (\d+) rows/)
     if (repeat) return { text: `Same trick for ${m[2]}: the index ${m[1]} took it straight to the rows it needed${rows ? ` (${rows[1]} of ${rows[2]})` : ''}.` }

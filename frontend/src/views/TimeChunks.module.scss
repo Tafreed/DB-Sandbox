@@ -1,0 +1,35 @@
+// TimescaleDB chunk diagram: chunk bands, series lines, brush, tooltip.
+.wrap { border: 1px solid var(--line); border-radius: 13px; background: var(--panel2); overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.title { display: inline-flex; align-items: center; gap: 8px; b { font-family: var(--mono); font-size: 13.5px; } span { font-size: 12px; } }
+.key { font-size: 12px; padding: 3px 10px; gap: 6px;
+  i { width: 10px; height: 3px; border-radius: 2px; background: var(--c); display: inline-block; }
+  &:not(:global(.on)) { opacity: .5; } }
+
+.stage { position: relative; }
+.svg { display: block; width: 100%; height: auto; cursor: crosshair; user-select: none; }
+
+.chunk { cursor: pointer;
+  rect { transition: fill .15s, stroke .15s, opacity .15s; stroke: transparent; stroke-width: 1.5; }
+  &:hover rect { stroke: var(--line2); } }
+.bandA { fill: color-mix(in srgb, var(--sky) 7%, transparent); }
+.bandB { fill: color-mix(in srgb, var(--sky) 12%, transparent); }
+.scanned rect { fill: color-mix(in srgb, var(--mint) 16%, transparent); stroke: color-mix(in srgb, var(--mint) 60%, transparent); }
+.excluded { opacity: .38; }
+.selected rect { stroke: var(--lilac) !important; stroke-width: 2.5; fill: color-mix(in srgb, var(--lilac) 14%, transparent); }
+.chunkLabel { font-family: var(--mono); font-size: 12px; fill: var(--ink); pointer-events: none; }
+.rows { fill: var(--faint); }
+.zip { font-family: var(--mono); font-size: 11px; fill: var(--gold); pointer-events: none; }
+.tick { font-family: var(--mono); font-size: 11px; fill: var(--faint); pointer-events: none; }
+
+.line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
+.dot { fill: var(--panel2); stroke: var(--c); stroke-width: 2; cursor: pointer; transition: r .1s;
+  &:hover { r: 6.5; fill: var(--c); } }
+.brush { fill: color-mix(in srgb, var(--lilac) 16%, transparent); stroke: var(--lilac); stroke-dasharray: 5 4; pointer-events: none; }
+
+.tip { position: absolute; left: var(--x); top: var(--y); z-index: 10; pointer-events: none; background: var(--panel); border: 1px solid var(--line2); border-radius: 9px; padding: 7px 10px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); box-shadow: var(--shadow); white-space: nowrap; }
+.tipHead { color: var(--ink); font-weight: 500; }
+
+.foot { padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; min-height: 46px; display: flex; align-items: center; }
+.card { display: flex; align-items: center; gap: 10px; width: 100%; flex-wrap: wrap;
+  b { font-weight: 600; } }

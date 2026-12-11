@@ -1,11 +1,14 @@
 import alasql from 'alasql'
-import type { Column, Diagnostic, EngineData, ExecEvent, MockEngine, TableData } from '../../types'
+import type { Column, Diagnostic, EngineData, EngineId, ExecEvent, MockEngine, Preset, TableData, Viz } from '../../types'
 import { T } from './timing'
 import { aliasMap, clause, closest, eqColumns, posAt, splitStatements, tableRefs } from './sqlutil'
 
-interface Meta { columns: Column[]; indexes: { name: string; column: string }[]; checks?: { col: string; min: number; name: string }[] }
+export interface Meta { columns: Column[]; indexes: { name: string; column: string }[]; checks?: { col: string; min: number; name: string }[] }
+export type Seed = Record<string, { meta: Meta; rows: Record<string, any>[] }>
+/** What a statement handler reports back to execute(). */
+export type Res = { examined: number; out: number; locks?: string; note?: string }
 
-const SEED: Record<string, { meta: Meta; rows: Record<string, any>[] }> = {
+const SEED: Seed = {
   customers: {
     meta: {
       columns: [{ name: 'id', type: 'integer', pk: true }, { name: 'name', type: 'text' }, { name: 'city', type: 'text' }],
@@ -47,24 +50,53 @@ const SEED: Record<string, { meta: Meta; rows: Record<string, any>[] }> = {
   },
 }
 
-const ALA_TYPE = (t: string) => (/int|numeric|real|float|double/i.test(t) ? 'NUMBER' : 'STRING')
+export const ALA_TYPE = (t: string) => (/int|numeric|real|float|double/i.test(t) ? 'NUMBER' : 'STRING')
 
 export type Change = { op: 'c' | 'u' | 'd'; table: string; before: any; after: any; at: number }
 
+/**
+ * The in-browser PostgreSQL. Extensions (TimescaleDB, pgvector) subclass it with their own
+ * seed and presets, and plug in through the protected hooks below (rewrite, special,
+ * scanTable, orderSteps, afterSelect, indexBuild, viz).
+ */
 export class PgEngine implements MockEngine {
-  id = 'pg' as const
+  id: EngineId = 'pg'
   lang = 'sql' as const
   label = 'PostgreSQL'
   db: any
   meta: Record<string, Meta> = {}
   listeners = new Set<(c: Change[]) => void>()
+  protected seed: Seed
+  constructor(opts: { id?: EngineId; label?: string; seed?: Seed; presets?: Preset[] } = {}) {
+    if (opts.id) this.id = opts.id
+    if (opts.label) this.label = opts.label
+    if (opts.presets) this.presets = opts.presets
+    this.seed = opts.seed ?? SEED
+    this.reset()
+  }
 
-  constructor() { this.reset() }
+  // ---- extension hooks (no-ops for plain PostgreSQL) ----
+  /** Rewrite syntax alasql can't parse (operators, casts) before anything else sees the statement. */
+  protected rewrite(sql: string): string { return sql }
+  /** Handle extension statements (e.g. SELECT drop_chunks(...)). Return null to fall through. */
+  protected special(_text: string, _ev: ExecEvent[]): Res | null { return null }
+  /** Emit the scan steps for one table of a SELECT. Return rows examined, or null for the default scan. */
+  protected scanTable(_r: { table: string; alias: string }, _sql: string, _where: string | null, _hit: Set<any> | undefined, _ev: ExecEvent[]): number | null { return null }
+  /** Emit ORDER BY / LIMIT steps. Return false to use the default Sort step. */
+  protected orderSteps(_sql: string, _examined: number, _ev: ExecEvent[]): boolean { return false }
+  /** Runs after a SELECT returns rows (e.g. to update the visual). */
+  protected afterSelect(_sql: string, _rows: any[], _ev: ExecEvent[]): void {}
+  /** Label and detail for building an index, given its access method (btree, hnsw, ...). */
+  protected indexBuild(using: string, name: string, _table: string, _n: number): { label: string; detail?: string } {
+    return { label: `Sort keys and build ${using === 'btree' ? 'B-tree' : using} ${name}`, detail: 'Takes a SHARE lock: reads continue, writes wait' }
+  }
+  /** The engine-specific visual shown above the tables. */
+  protected viz(): Viz | undefined { return undefined }
 
   reset() {
     this.db = new (alasql as any).Database()
     this.meta = {}
-    for (const [name, { meta, rows }] of Object.entries(SEED)) {
+    for (const [name, { meta, rows }] of Object.entries(this.seed)) {
       this.meta[name] = JSON.parse(JSON.stringify(meta))
       this.db.exec(`CREATE TABLE ${name} (${meta.columns.map(c => `${c.name} ${ALA_TYPE(c.type)}`).join(', ')})`)
       this.db.tables[name].data = rows.map(r => ({ ...r }))
@@ -74,7 +106,7 @@ export class PgEngine implements MockEngine {
   empty() { this.db = new (alasql as any).Database(); this.meta = {} }
 
   onChange(fn: (c: Change[]) => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
-  private emit(c: Change[]) { if (c.length) this.listeners.forEach(l => l(c)) }
+  protected emit(c: Change[]) { if (c.length) this.listeners.forEach(l => l(c)) }
 
   has = (t: string) => !!this.meta[t]
   pk = (t: string) => this.meta[t]?.columns.find(c => c.pk)?.name ?? this.meta[t]?.columns[0]?.name ?? 'id'
@@ -87,13 +119,14 @@ export class PgEngine implements MockEngine {
       rows: this.rows(name).map(r => ({ ...r })),
       indexes: m.indexes,
     }))
-    return { kind: 'tables', tables }
+    const viz = this.viz()
+    return viz ? { kind: 'tables', tables, viz } : { kind: 'tables', tables }
   }
 
   /** Run raw SQL with no events (for challenge checks and compare). */
-  query(sql: string): any[] { return this.db.exec(sql) }
+  query(sql: string): any[] { return this.db.exec(this.rewrite(sql)) }
 
-  presets = [
+  presets: Preset[] = [
     { name: 'Read with join', blurb: 'Index scan on orders, then join two tables', query: `SELECT c.name, p.name AS product, o.qty\nFROM orders o\nJOIN customers c ON c.id = o.cust_id\nJOIN products p ON p.id = o.prod_id\nWHERE o.cust_id = 2;` },
     { name: 'Full table scan', blurb: 'No index on city, so every row is read', query: `SELECT name, city\nFROM customers\nWHERE city = 'Osaka';` },
     { name: 'Insert an order', blurb: 'Foreign key checks, heap write, WAL flush', query: `INSERT INTO orders (cust_id, prod_id, qty, created_at)\nVALUES (3, 11, 2, '2026-12-10');` },
@@ -115,8 +148,11 @@ export class PgEngine implements MockEngine {
       if (/^EXPLAIN\b/i.test(text)) { explain = true; text = text.replace(/^EXPLAIN(\s+ANALYZE)?\s*/i, '') }
       const kw = text.split(/\s+/)[0].toUpperCase()
       try {
-        let r: { examined: number; out: number; locks?: string; note?: string }
-        if (kw === 'SELECT' || kw === 'WITH') r = this.select(text, ev, !!explain)
+        let r: Res
+        const sp = explain ? null : this.special(text, ev)
+        text = this.rewrite(text)
+        if (sp) r = sp
+        else if (kw === 'SELECT' || kw === 'WITH') r = this.select(text, ev, !!explain)
         else if (explain) { ev.push({ type: 'error', message: 'Explain only works for SELECT in this mockup.' }); break }
         else if (kw === 'INSERT') r = this.insert(text, ev)
         else if (kw === 'UPDATE') r = this.update(text, ev)
@@ -142,7 +178,7 @@ export class PgEngine implements MockEngine {
     return ev
   }
 
-  private select(sql: string, ev: ExecEvent[], explain: boolean) {
+  protected select(sql: string, ev: ExecEvent[], explain: boolean): Res {
     const refs = tableRefs(sql).filter(r => this.has(r.table))
     for (const r of tableRefs(sql)) if (!this.has(r.table)) throw new Error(`relation "${r.table}" does not exist`)
     ev.push({ type: 'step', label: 'Parse and plan', ms: T.plan(), detail: refs.length > 1 ? `Planner chose join order: ${refs.map(r => r.table).join(' → ')}` : undefined })
@@ -164,6 +200,8 @@ export class PgEngine implements MockEngine {
       const joinCol = refs.length > 1 && refs[0] !== r ? this.pk(r.table) : null
       const idx = this.meta[r.table].indexes.find(i => cols.includes(i.column)) || (joinCol ? this.meta[r.table].indexes.find(i => i.column === joinCol) : undefined)
       const hit = ids?.get(r.alias)
+      const custom = this.scanTable(r, sql, where, hit, ev)
+      if (custom !== null) { examined += custom; continue }
       const all = this.rows(r.table).map(x => x[this.pk(r.table)])
       if (idx) {
         const m = hit ? hit.size : 1
@@ -179,7 +217,7 @@ export class PgEngine implements MockEngine {
     }
     if (refs.length > 1) ev.push({ type: 'step', label: refs.length > 2 ? `Hash Join × ${refs.length - 1}` : 'Hash Join', ms: T.join(examined), detail: 'Builds a hash table on the smaller side and probes it' })
     if (/\bGROUP\s+BY\b|\b(COUNT|SUM|AVG|MIN|MAX)\s*\(/i.test(sql)) ev.push({ type: 'step', label: 'HashAggregate', ms: T.agg(examined) })
-    if (/\bORDER\s+BY\b/i.test(sql)) ev.push({ type: 'step', label: 'Sort', ms: T.sort(examined), detail: 'quicksort in memory' })
+    if (!this.orderSteps(sql, examined, ev) && /\bORDER\s+BY\b/i.test(sql)) ev.push({ type: 'step', label: 'Sort', ms: T.sort(examined), detail: 'quicksort in memory' })
     if (explain) {
       ev.push({ type: 'step', label: 'Explain only: not executed', ms: 0 })
       return { examined, out: 0, note: 'EXPLAIN shows the plan without running it.' }
@@ -188,10 +226,11 @@ export class PgEngine implements MockEngine {
     const columns = rows.length ? Object.keys(rows[0]) : selectList(sql)
     ev.push({ type: 'step', label: `Return ${rows.length} row${rows.length === 1 ? '' : 's'}`, ms: 0.004 + rows.length * 0.0004 })
     ev.push({ type: 'result', columns, rows: rows.slice(0, 500).map(r => columns.map(c => r[c])) })
+    this.afterSelect(sql, rows, ev)
     return { examined, out: rows.length, locks: 'AccessShareLock (table level only)', note: 'Plain reads take no row locks. MVCC gives them a snapshot instead.' }
   }
 
-  private insert(sql: string, ev: ExecEvent[]) {
+  protected insert(sql: string, ev: ExecEvent[]): Res {
     const m = sql.match(/INSERT\s+INTO\s+(\w+)\s*(?:\(([^)]*)\))?\s*VALUES\s*([\s\S]+?)\s*(?:RETURNING[\s\S]*)?$/i)
     if (!m) throw new Error('Only INSERT INTO table (cols) VALUES (...) is simulated in the mockup.')
     const table = m[1]
@@ -237,13 +276,13 @@ export class PgEngine implements MockEngine {
     return { examined: 0, out: added.length, locks: 'RowExclusiveLock on table, row lock on the new rows until commit', note: 'Durability costs the most here: commit waits for the WAL flush.' }
   }
 
-  private targetIds(table: string, where: string | null) {
+  protected targetIds(table: string, where: string | null) {
     const pk = this.pk(table)
     const rows: any[] = this.db.exec(`SELECT ${pk} FROM ${table}${where ? ' WHERE ' + where : ''}`)
     return rows.map(r => r[pk])
   }
 
-  private scanStep(table: string, where: string | null, ids: any[], ev: ExecEvent[]) {
+  protected scanStep(table: string, where: string | null, ids: any[], ev: ExecEvent[]) {
     const n = this.rows(table).length
     const cols = eqColumns(where, table, true)
     const idx = this.meta[table].indexes.find(i => cols.includes(i.column))
@@ -258,14 +297,14 @@ export class PgEngine implements MockEngine {
     return n
   }
 
-  private checkConstraints(table: string, rows: any[]) {
+  protected checkConstraints(table: string, rows: any[]) {
     for (const ch of this.meta[table].checks || []) {
       const bad = rows.find(r => r[ch.col] < ch.min)
       if (bad) throw Object.assign(new Error(`new row for relation "${table}" violates check constraint "${ch.name}"`), { bad })
     }
   }
 
-  private update(sql: string, ev: ExecEvent[]) {
+  protected update(sql: string, ev: ExecEvent[]): Res {
     const m = sql.match(/UPDATE\s+(\w+)\s+SET\s+([\s\S]+?)(?:\s+WHERE\s+([\s\S]+?))?\s*(?:RETURNING[\s\S]*)?$/i)
     if (!m) throw new Error('Could not read this UPDATE.')
     const [, table, , where] = m
@@ -298,7 +337,7 @@ export class PgEngine implements MockEngine {
     return { examined, out: ids.length, locks: `${ids.length} row lock${ids.length === 1 ? '' : 's'}, held until commit`, note: 'UPDATE never overwrites in place: it writes a new row version.' }
   }
 
-  private del(sql: string, ev: ExecEvent[]) {
+  protected del(sql: string, ev: ExecEvent[]): Res {
     const m = sql.match(/DELETE\s+FROM\s+(\w+)(?:\s+WHERE\s+([\s\S]+?))?\s*$/i)
     if (!m) throw new Error('Could not read this DELETE.')
     const [, table, where] = m
@@ -329,10 +368,11 @@ export class PgEngine implements MockEngine {
     return { examined, out: ids.length, locks: `${ids.length} row lock${ids.length === 1 ? '' : 's'} until commit` }
   }
 
-  private createIndex(sql: string, ev: ExecEvent[]) {
-    const m = sql.match(/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)?\s*ON\s+(\w+)\s*(?:USING\s+\w+\s*)?\(\s*(\w+)[^)]*\)/i)
+  protected createIndex(sql: string, ev: ExecEvent[]): Res {
+    const m = sql.match(/CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)?\s*ON\s+(\w+)\s*(?:USING\s+(\w+)\s*)?\(\s*(\w+)[^)]*\)/i)
     if (!m) throw new Error('Use CREATE INDEX name ON table (column).')
-    const [, name0, table, col] = m
+    const [, name0, table, using0, col] = m
+    const using = (using0 || 'btree').toLowerCase()
     if (!this.has(table)) throw new Error(`relation "${table}" does not exist`)
     if (!this.meta[table].columns.find(c => c.name === col)) throw new Error(`column "${col}" does not exist`)
     const name = name0 || `${table}_${col}_idx`
@@ -340,13 +380,14 @@ export class PgEngine implements MockEngine {
     const n = this.rows(table).length
     ev.push({ type: 'step', label: `Scan ${table} to collect keys`, ms: T.seq(n) })
     ev.push({ type: 'touch', kind: 'scan', target: table, ids: this.rows(table).map(r => r[this.pk(table)]) })
-    ev.push({ type: 'step', label: `Sort keys and build B-tree ${name}`, ms: T.build(n), detail: 'Takes a SHARE lock: reads continue, writes wait' })
+    const b = this.indexBuild(using, name, table, n)
+    ev.push({ type: 'step', label: b.label, ms: T.build(n), detail: b.detail })
     this.meta[table].indexes.push({ name, column: col })
     ev.push({ type: 'data', data: this.snapshot() })
     return { examined: n, out: 0, locks: 'SHARE lock on the table while building', note: 'Use CREATE INDEX CONCURRENTLY in production to avoid blocking writes.' }
   }
 
-  private dropIndex(sql: string, ev: ExecEvent[]) {
+  protected dropIndex(sql: string, ev: ExecEvent[]): Res {
     const name = sql.match(/DROP\s+INDEX\s+(?:IF\s+EXISTS\s+)?(\w+)/i)?.[1]
     const t = Object.keys(this.meta).find(t => this.meta[t].indexes.find(i => i.name === name))
     if (!t) throw new Error(`index "${name}" does not exist`)
@@ -357,7 +398,7 @@ export class PgEngine implements MockEngine {
     return { examined: 0, out: 0, locks: 'ACCESS EXCLUSIVE lock on the table, briefly' }
   }
 
-  private createTable(sql: string, ev: ExecEvent[]) {
+  protected createTable(sql: string, ev: ExecEvent[]): Res {
     const m = sql.match(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s*\(([\s\S]+)\)\s*$/i)
     if (!m) throw new Error('Use CREATE TABLE name (col type, ...).')
     const [, name, body] = m
@@ -378,7 +419,7 @@ export class PgEngine implements MockEngine {
     return { examined: 0, out: 0, locks: 'none' }
   }
 
-  private dropTable(sql: string, ev: ExecEvent[]) {
+  protected dropTable(sql: string, ev: ExecEvent[]): Res {
     const name = sql.match(/DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(\w+)/i)?.[1]
     if (!name || !this.has(name)) throw new Error(`table "${name}" does not exist`)
     const dep = Object.entries(this.meta).find(([t, m]) => t !== name && m.columns.some(c => c.fk?.startsWith(name + '.')))
@@ -415,7 +456,7 @@ export class PgEngine implements MockEngine {
         }
       }
       if (!out.length && !isCreate) {
-        try { (alasql as any).parse(s.text.replace(/\bFOR\s+(UPDATE|SHARE)\b/gi, '').replace(/^EXPLAIN(\s+ANALYZE)?\s*/i, '')) } catch (e: any) {
+        try { (alasql as any).parse(this.rewrite(s.text).replace(/\bFOR\s+(UPDATE|SHARE)\b/gi, '').replace(/^EXPLAIN(\s+ANALYZE)?\s*/i, '')) } catch (e: any) {
           const lm = String(e.message).match(/line (\d+)/)
           const line = posAt(q, s.offset).line + (lm ? +lm[1] - 1 : 0)
           const len = (q.split('\n')[line - 1] || '').length

@@ -15,6 +15,7 @@ frontend/   React 18 + Vite + TypeScript. The whole UI. Runs with no backend by 
   src/types.ts            ExecEvent / EngineData / Diagnostic types: the wire contract (mirrors backend/app/contract.py)
   src/data/api.ts         The single data interface the UI calls (mock now; VITE_BACKEND=live → FastAPI)
   src/data/mock/          In-browser engines: pg.ts (alasql), mongo.ts, redis.ts (+ lua.ts, real Lua via fengari-web), neo.ts, txlab.ts (MVCC/locks engine for labs)
+  src/data/mock/pgx/      PostgreSQL-extension mocks that subclass PgEngine through its hooks: ts.ts (TimescaleDB), vec.ts (pgvector)
   src/styles/             global SCSS: _tokens (theme + palettes), _base, _primitives (shared classes); each component has its own Name.module.scss
   src/store.ts            zustand store; replay() animates an ExecEvent[] step by step
   src/exec/               ExecPanel (plan steps + metrics), PlainWords + narrate.ts (plain-language narration)
@@ -26,15 +27,18 @@ frontend/   React 18 + Vite + TypeScript. The whole UI. Runs with no backend by 
 backend/    FastAPI + uv (Python 3.12). Real engines.
   app/contract.py         Pydantic ExecEvent models + EngineAdapter protocol. READ THIS FIRST.
   app/main.py             REST API (+ a WebSocket variant). Engines are auto-loaded from app/adapters/.
-  app/adapters/           One module per engine exposing `adapter`: postgres.py, mongo.py, redis_kv.py, neo4j_graph.py
+  app/adapters/           One module per engine exposing `adapter`: postgres.py, mongo.py, redis_kv.py, neo4j_graph.py,
+                          timescale.py and pgvector_engine.py (both subclass PostgresAdapter)
   tests/                  pytest; each engine test skips if its container isn't running
 docker-compose.yml          Profile "core": postgres:17 (54320), mongo:8.0 rs0 (27018), redis:7.4 (63790), neo4j:5.26 (7475/7688)
+                            Profile "pgfamily": timescale/timescaledb-ha:pg17 (54321) with TimescaleDB + pgvector, for ts and vec
 docs/                       HANDOFF.md (status), architecture/ (diagrams), BACKLOG.md (parked), video/STORYLINES.md
 ```
 
 ## Commands
 ```bash
 docker compose --profile core up -d --wait                       # real engines (Docker Desktop must be running)
+docker compose --profile pgfamily up -d --wait                   # TimescaleDB + pgvector (ts and vec engines)
 cd backend && uv run uvicorn app.main:app --reload --port 8000   # API
 cd backend && uv run pytest -q                                   # backend tests
 cd frontend && npm run dev                                       # UI on :5173 with mock engines
@@ -58,10 +62,10 @@ cd frontend && npm run build:single                              # single-file b
   - `/api/durability`
   - `/api/cdc`
 
-The engine ids are `pg | mongo | redis | neo`, the same ids the frontend uses.
+The engine ids are `pg | mongo | redis | neo | ts | vec`, the same ids the frontend uses. `ts` and `vec` sandboxes are the schemas `sbts_<sandbox>` and `sbvec_<sandbox>` in the pgfamily container.
 
 ## Rules that keep things working
-- **The event contract is shared.** `frontend/src/types.ts` and `backend/app/contract.py` must match field for field (camelCase). Change both together.
+- **The event contract is shared.** `frontend/src/types.ts` and `backend/app/contract.py` must match field for field (camelCase). Change both together. That includes the optional `viz` on a tables snapshot (`ChunksViz` for TimescaleDB, `VectorsViz` for pgvector), which feeds `views/TimeChunks.tsx` and `views/VectorSpace.tsx` (three.js, bundled locally).
 - **Real signals, not scripts.** Live adapters build events from what the engine reports:
   - Postgres: `EXPLAIN (ANALYZE, FORMAT JSON)`, an AFTER ROW change trigger, `pg_locks`.
   - MongoDB: `explain('executionStats')`, change streams.

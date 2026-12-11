@@ -10,7 +10,7 @@ import logging
 from ..contract import EngineAdapter
 
 log = logging.getLogger(__name__)
-MODULES = ["postgres", "mongo", "redis_kv", "neo4j_graph"]
+MODULES = ["postgres", "mongo", "redis_kv", "neo4j_graph", "timescale", "pgvector_engine"]
 
 
 def load() -> dict[str, EngineAdapter]:

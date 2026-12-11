@@ -9,8 +9,15 @@ export interface NodeData { id: string; label: string; props: Record<string, any
 export interface EdgeData { id: string; type: string; from: string; to: string }
 export interface KeyData { key: string; type: string; value: any; ttl: number | null }
 
+/** A time-series hypertable's chunks and its readings, for the interactive chunk diagram. */
+export interface ChunkInfo { name: string; from: string; to: string; rows: number; compressed: boolean }
+export interface ChunksViz { kind: 'chunks'; table: string; timeColumn: string; seriesColumn: string; valueColumn: string; chunks: ChunkInfo[]; series: { id: Id; ts: string; key: string; value: number }[]; scanned?: string[] }
+/** Embeddings of one vector column, for the 3D view. query/nearest come from the last similarity search. */
+export interface VectorsViz { kind: 'vectors'; table: string; column: string; dims: number; points: { id: Id; label: string; vec: number[] }[]; query?: number[]; nearest?: Id[] }
+export type Viz = ChunksViz | VectorsViz
+
 export type EngineData =
-  | { kind: 'tables'; tables: TableData[] }
+  | { kind: 'tables'; tables: TableData[]; viz?: Viz }
   | { kind: 'docs'; collections: { name: string; docs: any[]; indexes: string[] }[] }
   | { kind: 'kv'; keys: KeyData[] }
   | { kind: 'graph'; nodes: NodeData[]; edges: EdgeData[] }

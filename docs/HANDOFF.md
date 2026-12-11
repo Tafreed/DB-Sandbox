@@ -20,8 +20,8 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 ## Session log (newest first)
 - **2026-12-11 · Claude (themes and settings):**
   - New Settings page (`frontend/src/screens/Settings.tsx`, opened from the bottom of the sidebar). For now it only has the theme gallery: cards with a live preview, filterable by all, dark or light.
-  - 21 themes in `frontend/src/themes.ts`, each with a light or dark `mode`:
-    - 14 dark: Violet night (default), Midnight, Graphite, Forest terminal, Ember, Nord (id `polar`), Dracula, One Dark, Tokyo Night, Catppuccin Mocha, Gruvbox Dark, Solarized Dark, Monokai, GitHub Dark.
+  - 18 themes in `frontend/src/themes.ts`, each with a light or dark `mode`:
+    - 11 dark, mostly black and grey (the user's preference): Violet night (default), Nord (id `polar`), Dracula, Vesper, Geist Dark, Ayu Dark, OLED Mono, One Dark Pro Darker, Oxocarbon, Material Darker, Kanagawa Dragon. The user removed the other dark themes on purpose; a saved removed theme falls back to Violet night.
     - 7 light: Lilac day, GitHub Light, One Light, Solarized Light, Catppuccin Latte, Gruvbox Light, Rosé Pine Dawn.
   - The separate dark/light toggle and the sidebar palette picker are gone. The theme decides light or dark: store `palette` (a `ThemeId`) and `theme` (its mode), set together by `setPalette`. Saved in localStorage as `dbs-theme-id`; older `dbs-theme`/`dbs-palette` values are migrated on first load.
   - `applyPalette()` in `editor/monaco.ts` sets `data-palette` and `data-theme` on `<html>`, then builds the editor theme `dbs-<id>` from the CSS variables, so light themes get a light editor too.

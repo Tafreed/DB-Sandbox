@@ -15,6 +15,7 @@ frontend/   React 18 + Vite + TypeScript. The whole UI. Runs with no backend by 
   src/types.ts            ExecEvent / EngineData / Diagnostic types: the wire contract (mirrors backend/app/contract.py)
   src/data/api.ts         The single data interface the UI calls (mock now; VITE_BACKEND=live → FastAPI)
   src/data/mock/          In-browser engines: pg.ts (alasql), mongo.ts, redis.ts (+ lua.ts, real Lua via fengari-web), neo.ts, txlab.ts (MVCC/locks engine for labs)
+  src/styles/             global SCSS: _tokens (theme + palettes), _base, _primitives (shared classes); each component has its own Name.module.scss
   src/store.ts            zustand store; replay() animates an ExecEvent[] step by step
   src/exec/               ExecPanel (plan steps + metrics), PlainWords + narrate.ts (plain-language narration)
   src/editor/             Monaco (bundled locally, no CDN), intellisense.ts (completions/hover/signatures for SQL, Mongo, Redis+Lua, Cypher)
@@ -77,6 +78,7 @@ The engine ids are `pg | mongo | redis | neo`, the same ids the frontend uses.
   - `vite.config.ts` defines `process.env.FENGARICONF` for Lua.
   - `scripts/fix-single.mjs` escapes U+FFFD, which the artifact host rejects.
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`; optional scope, e.g. `feat(tutor):`). No `Co-Authored-By` or other attribution lines, and no agent tags.
+- **Styling:** SCSS modules. Put a component's styles in `Name.module.scss` beside it (`import css from './Name.module.scss'`, camelCase class names). Shared classes go in `src/styles/_primitives.scss`. No inline `style={{}}` except data-driven values passed as CSS variables with `cssVars()` from `ui.tsx`.
 - **UI copy:** sentence case, plain words, no exclamation marks. The theme comes from the video: ground #07060B → #1B0D25, lilac #C19BFF, violet #A76AFF, mint #49C5AA, coral #FF735C, Outfit + IBM Plex Mono.
 
 ## Published preview

@@ -1,0 +1,20 @@
+// Base element styles: page, buttons, inputs, icons, keyboard keys.
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: var(--sans); color: var(--ink); background: var(--bg0); font-size: 14.5px; line-height: 1.58; -webkit-font-smoothing: antialiased; }
+
+button {
+  font-family: inherit; font-size: 13.5px; color: var(--ink); background: var(--panel2);
+  border: 1px solid var(--line2); border-radius: 9px; padding: 7px 14px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; transition: background .15s, border-color .15s, transform .05s;
+  &:hover { border-color: var(--lilac); background: color-mix(in srgb, var(--panel3) 75%, var(--panel2)); }
+  &:active { transform: translateY(1px); }
+  &:disabled { opacity: .48; cursor: default; }
+  &.primary { background: var(--violet); border-color: var(--violet); color: #fff; font-weight: 500;
+    &:hover { background: color-mix(in srgb, var(--violet) 86%, white); } }
+  &.ghost { background: transparent; border-color: transparent; color: var(--muted);
+    &:hover { color: var(--ink); background: var(--panel2); } }
+}
+select, input[type='text'] { font-family: inherit; font-size: 13.5px; color: var(--ink); background: var(--panel2); border: 1px solid var(--line2); border-radius: 9px; padding: 7px 12px; }
+kbd { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 5px; color: var(--muted); }
+.ms-i { font-family: 'Material Symbols Outlined'; font-weight: normal; font-style: normal; font-size: 18px; line-height: 1; display: inline-block; vertical-align: middle; font-variation-settings: 'opsz' 20; user-select: none; }

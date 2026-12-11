@@ -1,0 +1,34 @@
+// Shared UI components: icon sizes and tones, tabs, live badge, simulated tag, legend swatches.
+
+// icon sizes and tones (Icon size/tone props)
+.s13 { font-size: 13px; } .s14 { font-size: 14px; } .s15 { font-size: 15px; } .s16 { font-size: 16px; }
+.s17 { font-size: 17px; } .s18 { font-size: 18px; } .s20 { font-size: 20px; } .s22 { font-size: 22px; }
+.s24 { font-size: 24px; } .s40 { font-size: 40px; }
+.tLilac { color: var(--lilac); } .tViolet { color: var(--violet); } .tMint { color: var(--mint); }
+.tCoral { color: var(--coral); } .tGold { color: var(--gold); } .tSky { color: var(--sky); }
+.tFaint { color: var(--faint); } .tMuted { color: var(--muted); }
+
+// sub-tabs
+.subtabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.subtabsList { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; background: var(--panel); padding: 5px; border-radius: 12px; border: 1px solid var(--line); }
+.subtab { background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 7px 14px; font-size: 13.5px; color: var(--muted); gap: 7px;
+  &:hover { color: var(--ink); background: var(--panel2); border-color: transparent; }
+  &:global(.on) { background: color-mix(in srgb, var(--violet) 22%, transparent); border-color: color-mix(in srgb, var(--violet) 50%, transparent); color: var(--ink); font-weight: 500; }
+  :global(.ms-i) { color: var(--lilac); }
+}
+.subtabBadge { font-family: var(--mono); font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--panel3); color: var(--lilac); }
+
+// tags
+.sim { font-family: var(--mono); font-size: 11px; color: var(--gold); border: 1px dashed color-mix(in srgb, var(--gold) 55%, transparent); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+.livePill { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--mint) 48%, transparent); background: color-mix(in srgb, var(--mint) 12%, transparent); color: var(--mint); white-space: nowrap; }
+.liveDot { width: 6px; height: 6px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 8px var(--mint); }
+
+// legend swatches
+.swScan { background: var(--hl-scan); border: 1px solid var(--line2); }
+.swRead { background: var(--hl-read); }
+.swWrite { background: var(--hl-write); }
+.swUpdate { background: var(--hl-update); }
+.swDelete { background: var(--hl-delete); }
+.swLock { background: var(--hl-lock); box-shadow: inset 3px 0 0 var(--coral); }
+.line { stroke: var(--sky); stroke-width: 1.5; }
+.dashed { stroke-dasharray: 4 3; }

@@ -1,0 +1,18 @@
+// Concurrency lab: script chips, T1/T2 lanes, lock graph, logs.
+.scripts { margin-bottom: 12px; }
+.err { margin-top: 10px; }
+.lane { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); overflow: hidden; }
+.laneH { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel2); }
+.txName { font-size: 15px; }
+.stmts { list-style: none; margin: 0; padding: 10px 12px; font-family: var(--mono); font-size: 12.5px; display: flex; flex-direction: column; gap: 4px;
+  li { padding: 7px 10px; border-radius: 8px; display: flex; gap: 8px; align-items: flex-start; } }
+.next { background: color-mix(in srgb, var(--violet) 16%, transparent); border: 1px solid color-mix(in srgb, var(--violet) 40%, transparent); }
+.done { color: var(--faint); }
+.blockedWrap { padding: 0 20px 20px; }
+.hint { font-size: 12px; }
+.lockGraph { max-width: 400px; max-height: 130px; display: block; margin: 8px auto;
+  .label { fill: var(--ink); font-family: var(--mono); font-size: 14.5px; }
+  .waits { fill: var(--gold); font-size: 12.5px; } }
+.locks { font-size: 12px; text-align: center; margin-top: 8px; }
+.statusDot { width: 14px; height: 14px; --c: var(--coral); }
+.cmd { text-align: left; user-select: all; }

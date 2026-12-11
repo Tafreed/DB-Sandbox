@@ -18,9 +18,14 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (SCSS modules):**
+  - Replaced the single `frontend/src/styles.css` and all inline `style={{}}` with SCSS modules (Vite + `sass-embedded`). Markup stays in `.tsx`; every component or screen with its own look has a `Name.module.scss` beside it, imported as `css`.
+  - Shared styles live in `frontend/src/styles/`: `_tokens.scss` (theme variables and the `[data-palette]` sets), `_base.scss` (reset, buttons, inputs), `_primitives.scss` (classes used everywhere: `row`, `stack`, `panel`, `chip`, `seg`, `dot`, `hbar`, `logl`, `note`, `empty`, `tpill`, `t-mint` and so on). `global.scss` pulls them in from `main.tsx`.
+  - Helpers in `ui.tsx`: `cx(...)` joins class names, `cssVars({'--c': color})` passes data-driven values as CSS variables. `Icon` takes `size` and `tone` instead of `style`; `Panel` and `Tabs` take `className`.
+  - Only values that come from data stay as `style` (engine colors, bar widths, node positions), always through `cssVars`.
 - **2026-12-11 · Claude (palettes):**
   - Added 6 dark color palettes: Violet night (default), Midnight, Graphite, Forest terminal, Ember and Polar.
-    - They live as `[data-palette]` CSS variable sets at the end of `frontend/src/styles.css`. Add a new one by overriding the same `--bg*`, `--panel*`, `--ink/--muted/--faint`, `--line*` and accent variables.
+    - They live as `[data-palette]` CSS variable sets in `frontend/src/styles/_tokens.scss`. Add a new one by overriding the same `--bg*`, `--panel*`, `--ink/--muted/--faint`, `--line*` and accent variables.
     - The picker is in the sidebar footer (`PalettePicker` in `App.tsx`). The choice is saved in localStorage as `dbs-palette` (store: `palette`, `setPalette`).
     - `applyPalette()` in `editor/monaco.ts` builds a matching Monaco theme from the CSS variables.
   - Added a sidebar edge handle (shows on hover) as a second way to collapse, besides the logo button and ⌘/Ctrl B.

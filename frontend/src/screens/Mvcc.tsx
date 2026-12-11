@@ -3,7 +3,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { IS_LIVE } from '../data/api'
 import { API_URL, OfflineError, live } from '../data/live'
 import { TxLab } from '../data/mock/txlab'
-import { Icon, LiveBadge, Metric, Panel, Sim, Tabs } from '../ui'
+import { Icon, LiveBadge, Metric, Panel, Sim, Tabs, cx, cssVars } from '../ui'
+import css from './Mvcc.module.scss'
 
 interface LiveMvccState {
   message: string
@@ -95,7 +96,7 @@ export function Mvcc() {
           </div>
         }
       >
-        <div className="row" style={{ marginBottom: 12 }}>
+        <div className={cx('row', css.controls)}>
           <button
             className="primary"
             disabled={busy}
@@ -150,10 +151,10 @@ export function Mvcc() {
           )}
         </div>
         <div className="note">{msg}</div>
-        {err && <div className="errbox" style={{ marginTop: 10 }}><Icon n="error" /><span>{err}</span></div>}
+        {err && <div className={cx('errbox', css.err)}><Icon n="error" /><span>{err}</span></div>}
       </Panel>
 
-      <div className="metrics" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
+      <div className={cx('metrics', css.metricsRow)}>
         <Metric label="Live tuples" value={liveCount} icon="check_circle" />
         <Metric keyM label="Dead / aborted tuples" value={deadCount} icon="delete_sweep" />
         <Metric label="Line pointers on page 0" value={lpUsed} icon="view_list" />
@@ -171,14 +172,14 @@ export function Mvcc() {
 
       {tab === 'page' ? (
         <Panel kicker="heap page 0" title="products: every tuple physically stored on the page" pad>
-          <div className="ver faint" style={{ background: 'transparent', border: 0 }}><span>ctid</span><span>xmin</span><span>xmax</span><span>row data</span><span>state</span></div>
-          <div className="stack" style={{ gap: 8 }}>
+          <div className={cx(css.ver, css.head)}><span>ctid</span><span>xmin</span><span>xmax</span><span>row data</span><span>state</span></div>
+          <div className={css.versions}>
             <AnimatePresence initial={false}>
               {versions.map(v => (
-                <motion.div key={v.ctid} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 30 }} className={'ver ' + v.tone}>
+                <motion.div key={v.ctid} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 30 }} className={cx(css.ver, css[v.tone])}>
                   <span>{v.ctid}</span><span>{v.xmin}</span><span>{v.xmax}</span>
                   <span>{Object.entries(v.data).map(([k, x]) => `${k}=${x}`).join('  ')}</span>
-                  <span style={{ color: v.tone === 'live' ? 'var(--mint)' : v.tone === 'pending' ? 'var(--gold)' : 'var(--faint)' }}>{v.label}</span>
+                  <span className={css.state}>{v.label}</span>
                 </motion.div>
               ))}
             </AnimatePresence>
@@ -189,10 +190,10 @@ export function Mvcc() {
           <Panel kicker={t1Active ? `T1 · snapshot ${t1Xid}` : 'snapshot reader'} title="What long-running reader T1 sees">
             {readerView ? (
               <>
-                <div className="inshort" style={{ marginBottom: 10 }}>
-                  <div className="mono" style={{ fontSize: 13.5 }}>{readerView.map((d: any) => `${d.name}: stock ${d.stock}`).join('   ·   ')}</div>
+                <div className={cx('inshort', css.reader)}>
+                  <div className={cx('mono', css.readerText)}>{readerView.map((d: any) => `${d.name}: stock ${d.stock}`).join('   ·   ')}</div>
                 </div>
-                <p className="muted" style={{ fontSize: 13.5, marginBottom: 0 }}>
+                <p className={cx('muted', css.after)}>
                   T1 took its snapshot before your later updates, so it keeps reading the older tuple versions. That is also why VACUUM refuses to delete those versions until T1 finishes.
                 </p>
               </>
@@ -201,10 +202,10 @@ export function Mvcc() {
             )}
           </Panel>
           <Panel kicker="storage rule" title="Why UPDATE never overwrites in place">
-            <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>
+            <p className={cx('muted', css.p1)}>
               Every tuple carries two transaction ids: <span className="mono">xmin</span> (who created it) and <span className="mono">xmax</span> (who updated or deleted it).
             </p>
-            <p className="muted" style={{ marginBottom: 0, fontSize: 14 }}>
+            <p className={cx('muted', css.p2)}>
               A snapshot sees a tuple when its <span className="mono">xmin</span> committed before the snapshot and its <span className="mono">xmax</span> had not committed yet. Even a rolled-back transaction leaves physical bytes on the 8 KB page until <span className="mono">VACUUM</span> reclaims the slot.
             </p>
           </Panel>

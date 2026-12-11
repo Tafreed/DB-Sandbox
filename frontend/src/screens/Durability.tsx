@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { IS_LIVE } from '../data/api'
 import { API_URL, OfflineError, live } from '../data/live'
-import { Icon, LiveBadge, Panel, Sim, Tabs } from '../ui'
+import { Icon, LiveBadge, Panel, Sim, Tabs, cx, cssVars } from '../ui'
+import css from './Durability.module.scss'
 
 type Rec = { lsn: number | string; tx: string; kind: 'insert' | 'commit' | 'checkpoint'; id?: number; flushed: boolean }
 type RowT = { id: number; tx: string }
@@ -121,18 +122,18 @@ export function Durability() {
     : bufferRows.filter(r => isCommitted(r.tx) && !isAborted(r.tx)).map(r => r.id)
 
   const rowView = (rows: RowT[], dim = false) => (
-    <div className="stack" style={{ gap: 6 }}>
+    <div className={css.rows}>
       <AnimatePresence initial={false}>
         {rows.map(r => {
           const ok = isCommitted(r.tx), ab = isAborted(r.tx)
           return (
-            <motion.div key={r.id + r.tx} layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: dim ? .6 : 1, x: 0 }} exit={{ opacity: 0 }} className="logl" style={{ gridTemplateColumns: '64px minmax(0,1fr)', borderColor: ab ? 'color-mix(in srgb, var(--coral) 50%, transparent)' : ok ? 'color-mix(in srgb, var(--mint) 45%, transparent)' : 'color-mix(in srgb, var(--gold) 50%, transparent)', textDecoration: ab ? 'line-through' : undefined }}>
+            <motion.div key={r.id + r.tx} layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: dim ? .6 : 1, x: 0 }} exit={{ opacity: 0 }} className={cx('logl', css.row, ab ? css.ab : ok && css.ok)}>
               <b>#{r.id}</b><span className="muted">{r.tx === 'boot' ? 'committed earlier' : `${r.tx} · ${ab ? 'aborted' : ok ? 'committed' : 'uncommitted'}`}</span>
             </motion.div>
           )
         })}
       </AnimatePresence>
-      {!rows.length && <div className="empty" style={{ padding: 14 }}>empty</div>}
+      {!rows.length && <div className={cx('empty', css.empty)}>empty</div>}
     </div>
   )
 
@@ -144,21 +145,21 @@ export function Durability() {
         right={
           <div className="row">
             {IS_LIVE ? <LiveBadge label="Docker SIGKILL live" /> : <Sim>simulated</Sim>}
-            <span className={'stpill ' + (up ? 'st-committed' : server === 'down' ? 'st-aborted' : 'st-waiting')}>server {server}</span>
+            <span className={cx('stpill', up ? 'st-committed' : server === 'down' ? 'st-aborted' : 'st-waiting')}>server {server}</span>
             <button className="ghost" disabled={busy} onClick={() => IS_LIVE ? callLive(() => live.durability.reset()) : setS(init())}>
               <Icon n="restart_alt" />Reset
             </button>
           </div>
         }
       >
-        <div className="row" style={{ marginBottom: 12 }}>
+        <div className={cx('row', css.controls)}>
           <button disabled={busy || !up || t1Active || t1Committed} onClick={t1Insert}>1 · T1: BEGIN; INSERT 500</button>
           <button disabled={busy || !up || t2Committed} onClick={t2}>2 · T2: INSERT 501; COMMIT</button>
           <button disabled={busy || !up || !t1Active} onClick={t1Commit}>T1: COMMIT</button>
           <button disabled={busy || !up} onClick={checkpoint}><Icon n="save" />CHECKPOINT</button>
           {!syncVal && <button disabled={busy || !up} onClick={walWriter}><Icon n="sync" />WAL writer flush</button>}
           <span className="grow" />
-          <button disabled={busy || !up} onClick={crash} style={{ borderColor: 'var(--coral)', color: 'var(--coral)' }}>
+          <button disabled={busy || !up} onClick={crash} className="danger">
             <Icon n="bolt" />3 · Crash (kill -9)
           </button>
           <button className="primary" disabled={busy || server !== 'down'} onClick={restart}>
@@ -166,7 +167,7 @@ export function Durability() {
           </button>
         </div>
         <div className="row">
-          <label className="row muted" style={{ fontSize: 13.5 }}>
+          <label className={cx('row muted', css.small)}>
             <input
               type="checkbox"
               checked={!syncVal}
@@ -180,9 +181,9 @@ export function Durability() {
             synchronous_commit = off (return before WAL fsync)
           </label>
           <span className="grow" />
-          {logs.length > 0 && <span className="faint mono" style={{ fontSize: 12 }}>{logs[logs.length - 1]}</span>}
+          {logs.length > 0 && <span className={cx('faint mono', css.logTail)}>{logs[logs.length - 1]}</span>}
         </div>
-        {err && <div className="errbox" style={{ marginTop: 12 }}><Icon n="error" /><span>{err}</span></div>}
+        {err && <div className={cx('errbox', css.err)}><Icon n="error" /><span>{err}</span></div>}
       </Panel>
 
       <Tabs
@@ -195,27 +196,27 @@ export function Durability() {
       />
 
       {tab === 'storage' ? (
-        <div className="grid3">
-          <Panel kicker="memory" title="Shared buffers (RAM)" right={dirty ? <span className="tpill" style={{ color: 'var(--gold)' }}>dirty page</span> : null}>
+        <div className={css.grid3}>
+          <Panel kicker="memory" title="Shared buffers (RAM)" right={dirty ? <span className="tpill t-gold">dirty page</span> : null}>
             {server === 'down' ? <div className="empty"><Icon n="memory" /> Wiped in the crash</div> : rowView(bufferRows)}
           </Panel>
           <Panel kicker="pg_wal" title="Write-ahead log">
-            <div className="stack" style={{ gap: 6 }}>
+            <div className={css.rows}>
               {walRecs.map((r, idx) => (
-                <div key={String(r.lsn) + idx} className="logl" style={{ gridTemplateColumns: '88px minmax(0,1fr) 22px', borderColor: s.redo === r.lsn ? 'var(--lilac)' : undefined, background: s.redo === r.lsn ? 'color-mix(in srgb, var(--violet) 18%, transparent)' : undefined }}>
+                <div key={String(r.lsn) + idx} className={cx('logl', css.rec, s.redo === r.lsn && css.redo)}>
                   <span className="faint">{fmtLsn(r.lsn)}</span>
-                  <span>{r.kind === 'checkpoint' ? <b style={{ color: 'var(--lilac)' }}>CHECKPOINT</b> : r.kind === 'commit' ? <b style={{ color: 'var(--mint)' }}>{r.tx} COMMIT</b> : `${r.tx} INSERT #${r.id}`}</span>
-                  <Icon n={r.flushed ? 'hard_drive' : 'memory'} title={r.flushed ? 'on disk' : 'only in memory'} style={{ fontSize: 16, color: r.flushed ? 'var(--mint)' : 'var(--gold)' }} />
+                  <span>{r.kind === 'checkpoint' ? <b className="t-lilac">CHECKPOINT</b> : r.kind === 'commit' ? <b className="t-mint">{r.tx} COMMIT</b> : `${r.tx} INSERT #${r.id}`}</span>
+                  <Icon n={r.flushed ? 'hard_drive' : 'memory'} title={r.flushed ? 'on disk' : 'only in memory'} size={16} tone={r.flushed ? 'mint' : 'gold'} />
                 </div>
               ))}
             </div>
-            <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>
-              <Icon n="hard_drive" style={{ fontSize: 14, color: 'var(--mint)' }} /> fsynced to disk · <Icon n="memory" style={{ fontSize: 14, color: 'var(--gold)' }} /> WAL buffer only
+            <div className={cx('faint', css.foot)}>
+              <Icon n="hard_drive" size={14} tone="mint" /> fsynced to disk · <Icon n="memory" size={14} tone="gold" /> WAL buffer only
             </div>
           </Panel>
           <Panel kicker="disk" title="Heap data files">
             {rowView(diskRows, true)}
-            <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>
+            <div className={cx('faint', css.foot)}>
               Flushed at checkpoints. After a crash, PostgreSQL replays committed WAL entries from the last checkpoint forward.
             </div>
           </Panel>
@@ -224,18 +225,18 @@ export function Durability() {
         <div className="lab2">
           <Panel kicker="client view" title="SELECT id FROM orders">
             {server === 'up' ? (
-              <div className="inshort" style={{ marginBottom: 0 }}>
-                <div className="kicker" style={{ marginBottom: 4 }}>Visible committed orders</div>
-                <div className="mono" style={{ fontSize: 15 }}>{visibleIds.join(', ') || '(0 rows)'}</div>
+              <div className={cx('inshort', css.visible)}>
+                <div className="kicker">Visible committed orders</div>
+                <div className={cx('mono', css.visibleIds)}>{visibleIds.join(', ') || '(0 rows)'}</div>
               </div>
             ) : (
               <div className="errbox"><Icon n="cloud_off" /><span>{liveS?.connError || 'could not connect to server: Connection refused'}</span></div>
             )}
           </Panel>
           <Panel kicker="server log" title="Recovery & event timeline">
-            <div className="stack" style={{ gap: 6, maxHeight: 320, overflow: 'auto' }}>
+            <div className={css.timeline}>
               {logs.map((l, i) => (
-                <div key={i} className="mono" style={{ fontSize: 12.5 }}>
+                <div key={i} className={cx('mono', css.logLine)}>
                   <span className="faint">{String(i + 1).padStart(2, '0')} </span>{l}
                 </div>
               ))}

@@ -1,0 +1,13 @@
+// Index lab: query chips, row-count slider, build progress, run history.
+.controls { margin-bottom: 14px; }
+.small { font-size: 13.5px; }
+.sql { margin-bottom: 12px; }
+.why { margin: 0 0 14px; font-size: 13.5px; }
+.indexes { font-size: 12px; }
+.prog { height: 10px; background: var(--panel3); border-radius: 999px; overflow: hidden;
+  i { display: block; height: 100%; width: var(--w); background: linear-gradient(90deg, var(--violet), var(--lilac)); transition: width .25s ease; } }
+.note { font-size: 12.5px; margin-top: 8px; min-height: 18px; }
+.err { margin-top: 12px; }
+.plan { margin-top: 14px; }
+.metricsRow { margin-bottom: 14px; }
+.foot { font-size: 13.5px; margin-bottom: 0; }

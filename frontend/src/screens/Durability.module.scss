@@ -1,0 +1,18 @@
+// Durability lab: crash controls, buffers / WAL / disk columns, recovery log.
+.controls { margin-bottom: 12px; }
+.small { font-size: 13.5px; }
+.logTail { font-size: 12px; }
+.err { margin-top: 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+.rows { display: flex; flex-direction: column; gap: 6px; }
+.row { grid-template-columns: 64px minmax(0, 1fr) !important; border-color: color-mix(in srgb, var(--gold) 50%, transparent) !important; }
+.ok { border-color: color-mix(in srgb, var(--mint) 45%, transparent) !important; }
+.ab { border-color: color-mix(in srgb, var(--coral) 50%, transparent) !important; text-decoration: line-through; }
+.empty { padding: 14px; }
+.rec { grid-template-columns: 88px minmax(0, 1fr) 22px !important; }
+.redo { border-color: var(--lilac) !important; background: color-mix(in srgb, var(--violet) 18%, transparent) !important; }
+.foot { font-size: 12px; margin-top: 10px; }
+.visible { margin-bottom: 0; }
+.visibleIds { font-size: 15px; }
+.timeline { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow: auto; }
+.logLine { font-size: 12.5px; }

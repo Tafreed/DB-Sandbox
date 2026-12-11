@@ -1,0 +1,16 @@
+// MVCC lab: tuple versions on a heap page, snapshot reader.
+.controls { margin-bottom: 12px; }
+.err { margin-top: 10px; }
+.metricsRow { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important; }
+.ver { display: grid; grid-template-columns: 74px 68px 68px minmax(0, 1fr) minmax(0, 200px); gap: 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--line); border-radius: 11px; font-family: var(--mono); font-size: 12.5px; background: var(--panel2); }
+.head { background: transparent; border: 0; color: var(--faint); }
+.dead { opacity: .58; .state { color: var(--faint); } }
+.live { border-color: color-mix(in srgb, var(--mint) 55%, transparent); .state { color: var(--mint); } }
+.pending { border-color: color-mix(in srgb, var(--gold) 55%, transparent); .state { color: var(--gold); } }
+.aborted { opacity: .48; text-decoration: line-through; .state { color: var(--faint); } }
+.versions { display: flex; flex-direction: column; gap: 8px; }
+.reader { margin-bottom: 10px; }
+.readerText { font-size: 13.5px; }
+.after { font-size: 13.5px; margin-bottom: 0; }
+.p1 { margin-top: 0; font-size: 14px; }
+.p2 { margin-bottom: 0; font-size: 14px; }

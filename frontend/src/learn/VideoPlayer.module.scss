@@ -1,0 +1,12 @@
+// Video player with chapter buttons and speed control.
+.player { border-radius: 14px; overflow: hidden; border: 1px solid var(--line2); background: #000; max-width: 920px;
+  video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; } }
+.placeholder { background: linear-gradient(160deg, var(--bg0), var(--bg1) 45%, var(--bg2)); }
+.bar { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: var(--panel2); border-top: 1px solid var(--line); flex-wrap: wrap; }
+.chapters { gap: 6px; flex: 1; min-width: 0; }
+.chap { font-size: 12.5px; padding: 5px 11px; border-radius: 999px; background: transparent; gap: 6px;
+  &:global(.on) { background: color-mix(in srgb, var(--violet) 22%, transparent); border-color: var(--violet); } }
+.static { cursor: default; }
+.screen { aspect-ratio: 16 / 9; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; }
+.title { font-size: 18px; font-weight: 600; }
+.blurb { font-size: 13px; max-width: 460px; text-align: center; }

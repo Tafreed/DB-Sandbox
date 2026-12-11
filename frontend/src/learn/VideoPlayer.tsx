@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Chapter } from './content'
-import { Icon } from '../ui'
+import { Icon, cx } from '../ui'
+import css from './VideoPlayer.module.scss'
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -14,12 +15,12 @@ export function VideoPlayer({ src, poster, chapters = [], title, onChapter }: { 
   useEffect(() => { onChapter?.(cur) }, [cur])
   const seek = (s: number) => { const el = v.current; if (!el) return; el.currentTime = s + 0.05; el.play().catch(() => {}) }
   return (
-    <div className="player">
+    <div className={css.player}>
       <video ref={v} key={src} src={src} poster={poster} controls preload="metadata" playsInline aria-label={title} onTimeUpdate={e => setT((e.target as HTMLVideoElement).currentTime)} />
-      <div className="player-bar">
-        <div className="row" style={{ gap: 6, flex: 1, minWidth: 0 }}>
+      <div className={css.bar}>
+        <div className={cx('row', css.chapters)}>
           {chapters.map((c, i) => (
-            <button key={i} className={'chap' + (i === cur ? ' on' : '')} onClick={() => seek(c.t)} title={`Jump to ${c.label}`}>
+            <button key={i} className={cx(css.chap, i === cur && 'on')} onClick={() => seek(c.t)} title={`Jump to ${c.label}`}>
               <span className="mono faint">{fmt(c.t)}</span>{c.label}
             </button>
           ))}
@@ -32,13 +33,13 @@ export function VideoPlayer({ src, poster, chapters = [], title, onChapter }: { 
 
 export function VideoPlaceholder({ title, chapters }: { title: string; chapters: string[] }) {
   return (
-    <div className="player placeholder">
-      <div className="ph-screen">
-        <Icon n="movie" style={{ fontSize: 40, color: 'var(--lilac)' }} />
-        <div style={{ fontSize: 18, fontWeight: 600 }}>{title}</div>
-        <div className="muted" style={{ fontSize: 13, maxWidth: 460, textAlign: 'center' }}>A video for this language is planned. It will walk through every query type below, with a chapter for each. Until then, run the examples to see each one in action.</div>
+    <div className={cx(css.player, css.placeholder)}>
+      <div className={css.screen}>
+        <Icon n="movie" size={40} tone="lilac" />
+        <div className={css.title}>{title}</div>
+        <div className={cx('muted', css.blurb)}>A video for this language is planned. It will walk through every query type below, with a chapter for each. Until then, run the examples to see each one in action.</div>
       </div>
-      <div className="player-bar"><div className="row" style={{ gap: 6 }}>{chapters.map(c => <span key={c} className="chap" style={{ cursor: 'default' }}>{c}</span>)}</div></div>
+      <div className={css.bar}><div className={cx('row', css.chapters)}>{chapters.map(c => <span key={c} className={cx(css.chap, css.static)}>{c}</span>)}</div></div>
     </div>
   )
 }

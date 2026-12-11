@@ -1,0 +1,15 @@
+// Isolation matrix: levels × anomalies, cell states, selected script.
+.intro { margin: 0 0 14px; }
+.err { margin-bottom: 12px; }
+.scroll { overflow-x: auto; }
+.matrix { width: 100%; border-collapse: separate; border-spacing: 8px;
+  th { font-size: 12.5px; color: var(--muted); font-weight: 500; text-align: center; padding-bottom: 4px; } }
+.lv { text-align: left !important; color: var(--ink) !important; font-size: 12.5px !important; white-space: nowrap; }
+.cell { width: 100%; border-radius: 10px; padding: 12px 10px; font-family: var(--mono); font-size: 12.5px; justify-content: center; }
+.al { background: color-mix(in srgb, var(--coral) 20%, transparent); border-color: color-mix(in srgb, var(--coral) 55%, transparent); color: var(--coral); }
+.pv { background: color-mix(in srgb, var(--mint) 18%, transparent); border-color: color-mix(in srgb, var(--mint) 55%, transparent); color: var(--mint); }
+.sel { outline: 2px solid var(--lilac); outline-offset: 2px; }
+.key { margin-top: 10px; }
+.swAllowed { background: color-mix(in srgb, var(--coral) 35%, transparent); }
+.swPrevented { background: color-mix(in srgb, var(--mint) 35%, transparent); }
+.what { margin-top: 0; }

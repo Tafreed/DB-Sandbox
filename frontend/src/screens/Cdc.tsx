@@ -5,7 +5,8 @@ import { API_URL, OfflineError, live } from '../data/live'
 import { pg } from '../data/engines'
 import type { Change } from '../data/mock/pg'
 import { useStore } from '../store'
-import { Icon, LiveBadge, Metric, Panel, Sim, Tabs } from '../ui'
+import { Icon, LiveBadge, Metric, Panel, Sim, Tabs, cx, cssVars } from '../ui'
+import css from './Cdc.module.scss'
 
 type Mode = 'native' | 'debezium'
 interface Ev { parkedAt?: number; parkedMs?: number; id: number; op: 'c' | 'u' | 'd'; table: string; before: any; after: any; tx: number; lsn: number | string; bytes: number; t0: number; pos: number; off?: number; dup?: boolean; done?: boolean }
@@ -308,14 +309,14 @@ export function Cdc() {
           </div>
         }
       >
-        <p className="muted" style={{ margin: '0 0 12px', fontSize: 13.5 }}>
+        <p className={cx('muted', css.intro)}>
           {mode === 'native'
             ? 'Level 1 reads committed transactions directly from a PostgreSQL logical replication slot (test_decoding).'
             : IS_LIVE
               ? 'Level 2 streams decoded PostgreSQL WAL changes into a Redis Stream topic and applies idempotent upserts into a MongoDB read-model collection.'
               : 'Level 2: Debezium reads the slot and publishes each change to a Redpanda (Kafka) topic. A sink consumer keeps a MongoDB read model in sync.'}
         </p>
-        <div className="row" style={{ marginBottom: 10 }}>
+        <div className={cx('row', css.controls)}>
           <button disabled={busy} onClick={() => run('UPDATE products SET stock = stock - 1 WHERE id = 11')}><Icon n="edit" />UPDATE stock</button>
           <button disabled={busy} onClick={() => run("INSERT INTO orders (cust_id, prod_id, qty, created_at) VALUES (3, 11, 1, '2026-12-10')")}><Icon n="add" />INSERT order</button>
           <button
@@ -331,30 +332,30 @@ export function Cdc() {
           <button disabled={busy} onClick={rollback}><Icon n="undo" />Rolled-back tx</button>
         </div>
         <div className="row">
-          <button disabled={busy} onClick={toggleConn} style={!st.conn ? { borderColor: 'var(--gold)', color: 'var(--gold)' } : undefined}>
+          <button disabled={busy} onClick={toggleConn} className={cx(!st.conn && 'warn')}>
             <Icon n={st.conn ? 'pause' : 'play_arrow'} />{st.conn ? (mode === 'native' ? 'Pause consumer' : 'Pause connector') : 'Resume'}
           </button>
           {mode === 'debezium' && (
-            <button disabled={busy} onClick={toggleCons} style={!st.cons ? { borderColor: 'var(--gold)', color: 'var(--gold)' } : undefined}>
+            <button disabled={busy} onClick={toggleCons} className={cx(!st.cons && 'warn')}>
               <Icon n={st.cons ? 'stop' : 'play_arrow'} />{st.cons ? 'Stop sink consumer' : 'Start sink consumer'}
             </button>
           )}
           <button disabled={busy} onClick={restartConnector}><Icon n="replay" />Replay last events (at-least-once)</button>
           <span className="grow" />
-          <input type="text" value={sql} onChange={e => setSql(e.target.value)} style={{ minWidth: 260, flex: 1, fontFamily: 'var(--mono)', fontSize: 12.5 }} aria-label="SQL to run" onKeyDown={e => e.key === 'Enter' && run(sql)} />
+          <input type="text" value={sql} onChange={e => setSql(e.target.value)} className={css.sqlInput} aria-label="SQL to run" onKeyDown={e => e.key === 'Enter' && run(sql)} />
           <button className="primary" disabled={busy} onClick={() => run(sql)}><Icon n="play_arrow" />Run SQL</button>
         </div>
-        {err && <div className="errbox" style={{ marginTop: 10 }}><Icon n="error" /><span>{err}</span></div>}
+        {err && <div className={cx('errbox', css.err)}><Icon n="error" /><span>{err}</span></div>}
       </Panel>
 
       <Panel kicker="pipeline" title={mode === 'native' ? 'PostgreSQL → replication slot → consumer' : `PostgreSQL → slot → ${IS_LIVE ? 'Redis Stream' : 'Redpanda'} → MongoDB`}>
-        <div className="metrics" style={{ marginBottom: 18 }}>
+        <div className={cx('metrics', css.metricsRow)}>
           <Metric keyM label="Slot lag (WAL retained)" value={`${st.slotLag} B`} icon="database" />
           {mode === 'debezium' && <Metric label="Stream lag" value={`${parkedTopic} msgs`} icon="stacks" />}
           <Metric label={IS_LIVE ? 'End-to-end latency' : 'End-to-end lag (simulated)'} value={st.lag == null ? '—' : `${st.lag} ms`} icon="timer" />
           <Metric label={mode === 'debezium' ? 'MongoDB read-model docs' : 'Rows tracked'} value={st.sinkCount} icon="inventory_2" />
         </div>
-        <svg viewBox={`0 0 680 ${mode === 'native' ? 140 : 230}`} width="100%" style={{ maxWidth: 880, display: 'block', margin: '0 auto' }} role="img" aria-label="CDC pipeline">
+        <svg viewBox={`0 0 680 ${mode === 'native' ? 140 : 230}`} width="100%" className={css.pipeline} role="img" aria-label="CDC pipeline">
           {stages.slice(0, -1).map((_, i) => { const [x1, y1] = XY(mode, i), [x2, y2] = XY(mode, i + 1); return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--line2)" strokeDasharray="5 5" strokeWidth={1.4} /> })}
           {stages.map((s, i) => {
             const [x, y] = XY(mode, i)
@@ -362,8 +363,8 @@ export function Cdc() {
             return (
               <g key={s.name}>
                 <rect x={x - 70} y={y - 27} width={140} height={54} rx={10} fill="var(--panel2)" stroke={bad ? 'var(--coral)' : i === 0 ? 'var(--mint)' : i === stages.length - 1 ? 'var(--sky)' : 'var(--line2)'} strokeDasharray={bad ? '5 3' : undefined} strokeWidth={1.4} />
-                <text x={x} y={y - 5} textAnchor="middle" style={{ fill: 'var(--ink)', fontSize: 12.5, fontWeight: 600 }}>{s.name}</text>
-                <text x={x} y={y + 13} textAnchor="middle" style={{ fill: 'var(--faint)', fontSize: 10.5, fontFamily: 'var(--mono)' }}>{s.sub(st)}</text>
+                <text x={x} y={y - 5} textAnchor="middle" className={css.name}>{s.name}</text>
+                <text x={x} y={y + 13} textAnchor="middle" className={css.sub}>{s.sub(st)}</text>
               </g>
             )
           })}
@@ -373,11 +374,11 @@ export function Cdc() {
             return <motion.circle key={e.id} r={8} fill={c} stroke="var(--bg0)" strokeWidth={2} initial={false} animate={{ cx: x + ((k % 4) - 1.5) * 7, cy: y - 34 }} transition={{ duration: .25, ease: 'easeInOut' }} />
           })}
         </svg>
-        <div className="legend" style={{ marginTop: 8 }}>
-          <span><i style={{ background: 'var(--lilac)', borderRadius: '50%' }} />update</span>
-          <span><i style={{ background: 'var(--mint)', borderRadius: '50%' }} />insert</span>
-          <span><i style={{ background: 'var(--coral)', borderRadius: '50%' }} />delete</span>
-          <span><i style={{ background: 'var(--gold)', borderRadius: '50%' }} />redelivered</span>
+        <div className={cx('legend', css.key)}>
+          <span><i className={css.swUpdate} />update</span>
+          <span><i className={css.swInsert} />insert</span>
+          <span><i className={css.swDelete} />delete</span>
+          <span><i className={css.swDup} />redelivered</span>
         </div>
       </Panel>
 
@@ -394,16 +395,16 @@ export function Cdc() {
       {tab === 'feeds' && (
         <div className="lab2">
           <Panel kicker="trigger-based" title="AFTER ROW trigger feed">
-            <ul className="feed">
+            <ul className={css.feed}>
               {trig.length
-                ? trig.map((t, i) => <li key={i} className={t.rb ? 'rb' : 'ok'}>{t.t}</li>)
+                ? trig.map((t, i) => <li key={i} className={t.rb ? css.rb : css.ok}>{t.t}</li>)
                 : <li className="faint">Fires inside the transaction — even one that later rolls back.</li>}
             </ul>
           </Panel>
           <Panel kicker="log-based" title="Logical decoding (committed WAL only)">
-            <ul className="feed">
+            <ul className={css.feed}>
               {wal.length
-                ? wal.map((t, i) => <li key={i} className="ok">{t}</li>)
+                ? wal.map((t, i) => <li key={i} className={css.ok}>{t}</li>)
                 : <li className="faint">Only committed transactions appear, in exact commit LSN order.</li>}
             </ul>
           </Panel>
@@ -413,7 +414,7 @@ export function Cdc() {
       {tab === 'envelope' && (
         <Panel kicker="envelope" title={mode === 'debezium' ? 'Last streamed CDC envelope' : 'Last decoded WAL change'}>
           {env
-            ? <pre className="plan" style={{ maxHeight: 340, overflow: 'auto' }}>{JSON.stringify(env, (k, v) => (k === 'lsn' ? fmtLsn(v) : v), 2)}</pre>
+            ? <pre className={cx('plan', css.envelope)}>{JSON.stringify(env, (k, v) => (k === 'lsn' ? fmtLsn(v) : v), 2)}</pre>
             : <div className="empty">Run an INSERT, UPDATE, or DELETE above to inspect its decoded before/after JSON payload.</div>}
         </Panel>
       )}
@@ -421,17 +422,17 @@ export function Cdc() {
       {tab === 'exercises' && (
         <div className="lab2">
           <Panel kicker="sink" title={mode === 'debezium' ? 'MongoDB read-model writes' : 'Consumer log'}>
-            <ul className="feed">
+            <ul className={css.feed}>
               {sinkLog.length
-                ? sinkLog.map((t, i) => <li key={i} className={t.startsWith('duplicate') ? '' : 'ok'} style={t.startsWith('duplicate') ? { borderColor: 'var(--gold)', color: 'var(--gold)' } : undefined}>{t}</li>)
+                ? sinkLog.map((t, i) => <li key={i} className={t.startsWith('duplicate') ? css.dup : css.ok}>{t}</li>)
                 : <li className="faint">Nothing delivered yet.</li>}
             </ul>
           </Panel>
           <Panel kicker="exercises" title="Try each CDC scenario">
-            <div className="stack" style={{ gap: 8 }}>
+            <div className={css.exercises}>
               {EXERCISES.filter(([k]) => mode === 'debezium' || k !== 'topic').map(([k, t]) => (
-                <div key={k} className="row" style={{ gap: 10, fontSize: 13.5 }}>
-                  <Icon n={done.has(k) ? 'check_circle' : 'radio_button_unchecked'} style={{ color: done.has(k) ? 'var(--mint)' : 'var(--faint)' }} />
+                <div key={k} className={cx('row', css.exercise)}>
+                  <Icon n={done.has(k) ? 'check_circle' : 'radio_button_unchecked'} tone={done.has(k) ? 'mint' : 'faint'} />
                   <span className={done.has(k) ? '' : 'muted'}>{t}</span>
                 </div>
               ))}

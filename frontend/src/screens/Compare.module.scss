@@ -1,0 +1,7 @@
+// Compare: task chips, timing bars per engine, side-by-side editors.
+.tasks { margin-bottom: 12px; }
+.why { margin: 0 0 18px; }
+.bars { display: flex; flex-direction: column; gap: 6px; }
+.bar { grid-template-columns: 165px minmax(0, 1fr) 230px !important; cursor: pointer; }
+.engine { gap: 8px; }
+.note { font-size: 13.5px; }

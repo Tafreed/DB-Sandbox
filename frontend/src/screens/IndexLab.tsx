@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { IS_LIVE } from '../data/api'
 import { API_URL, OfflineError, live } from '../data/live'
-import { Icon, LiveBadge, Metric, Panel, Sim, Tabs } from '../ui'
+import { Icon, LiveBadge, Metric, Panel, Sim, Tabs, cx, cssVars } from '../ui'
+import css from './IndexLab.module.scss'
 import { jitter } from '../data/mock/timing'
 
 const QUERIES = [
@@ -177,24 +178,24 @@ export function IndexLab() {
 
       {tab === 'experiment' ? (
         <Panel kicker="experiment" title="Make a slow query fast">
-          <div className="row" style={{ marginBottom: 14 }}>
-            {QUERIES.map((x, i) => <button key={x.id} className={'chip' + (i === qi ? ' on' : '')} disabled={busy} onClick={() => { setQi(i); setPlan('') }}>{x.col}</button>)}
+          <div className={cx('row', css.controls)}>
+            {QUERIES.map((x, i) => <button key={x.id} className={cx('chip', i === qi && 'on')} disabled={busy} onClick={() => { setQi(i); setPlan('') }}>{x.col}</button>)}
             <span className="grow" />
-            <label className="row muted" style={{ fontSize: 13.5 }}>Rows in orders
+            <label className={cx('row muted', css.small)}>Rows in orders
               <select value={n} disabled={busy} onChange={e => onScaleChange(+e.target.value)}>{SCALES.map(s => <option key={s} value={s}>{s.toLocaleString()}</option>)}</select>
             </label>
           </div>
-          <pre className="plan" style={{ marginBottom: 12 }}>{q.sql}</pre>
-          <p className="muted" style={{ margin: '0 0 14px', fontSize: 13.5 }}>{q.why}</p>
-          <div className="row" style={{ marginBottom: 14 }}>
+          <pre className={cx('plan', css.sql)}>{q.sql}</pre>
+          <p className={cx('muted', css.why)}>{q.why}</p>
+          <div className={cx('row', css.controls)}>
             <button className="primary" onClick={run} disabled={busy}><Icon n="play_arrow" />Run with EXPLAIN ANALYZE</button>
             <button onClick={toggleIdx} disabled={busy}><Icon n={hasIdx ? 'delete' : 'add'} />{hasIdx ? `Drop index on ${q.col}` : `Create index on ${q.col}`}</button>
-            <span className="faint mono" style={{ fontSize: 12 }}>indexes: orders_pkey{[...idx].map(c => `, orders_${c}_idx`).join('')}</span>
+            <span className={cx('faint mono', css.indexes)}>indexes: orders_pkey{[...idx].map(c => `, orders_${c}_idx`).join('')}</span>
           </div>
-          <div className="prog"><i style={{ width: `${prog * 100}%` }} /></div>
-          <div className="faint mono" style={{ fontSize: 12.5, marginTop: 8, minHeight: 18 }}>{note}</div>
-          {err && <div className="errbox" style={{ marginTop: 12 }}><Icon n="error" /><span>{err}</span></div>}
-          {plan && <pre className="plan" style={{ marginTop: 14 }}>{plan}</pre>}
+          <div className={css.prog}><i style={cssVars({ '--w': `${prog * 100}%` })} /></div>
+          <div className={cx('faint mono', css.note)}>{note}</div>
+          {err && <div className={cx('errbox', css.err)}><Icon n="error" /><span>{err}</span></div>}
+          {plan && <pre className={cx('plan', css.plan)}>{plan}</pre>}
         </Panel>
       ) : (
         <div className="lab2">
@@ -202,18 +203,18 @@ export function IndexLab() {
             {runs.length === 0 && <div className="empty">Run a query on the experiment tab, create an index, and run it again to compare.</div>}
             {runs.map((r, i) => (
               <div className="hbar" key={i}>
-                <span className="mono" style={{ fontSize: 12 }}>{r.label}</span>
-                <div className="trk"><i style={{ width: `${Math.max(1, (r.ms / max) * 100)}%`, background: r.label.includes('seq') ? 'var(--coral)' : 'var(--mint)' }} /></div>
-                <span className="mono" style={{ fontSize: 12, textAlign: 'right' }}>{r.ms < 1 ? r.ms.toFixed(3) : r.ms.toFixed(1)} ms</span>
+                <span className="lbl">{r.label}</span>
+                <div className="trk"><i style={cssVars({ '--w': `${Math.max(1, (r.ms / max) * 100)}%`, '--c': r.label.includes('seq') ? 'var(--coral)' : 'var(--mint)' })} /></div>
+                <span className="num">{r.ms < 1 ? r.ms.toFixed(3) : r.ms.toFixed(1)} ms</span>
               </div>
             ))}
           </Panel>
           <Panel kicker="trade-off" title="Indexes are not free">
-            <div className="metrics" style={{ marginBottom: 14 }}>
+            <div className={cx('metrics', css.metricsRow)}>
               <Metric label="Insert cost per row" value={`${writeCost.toFixed(3)} ms`} icon="add_circle" />
               <Metric label="Index count on orders" value={idx.size + 1} icon="account_tree" />
             </div>
-            <p className="muted" style={{ fontSize: 13.5, marginBottom: 0 }}>Every INSERT and UPDATE must also update each index. Add the ones your queries need, and check EXPLAIN ANALYZE to make sure the planner actually uses them.</p>
+            <p className={cx('muted', css.foot)}>Every INSERT and UPDATE must also update each index. Add the ones your queries need, and check EXPLAIN ANALYZE to make sure the planner actually uses them.</p>
           </Panel>
         </div>
       )}

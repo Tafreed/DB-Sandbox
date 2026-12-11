@@ -1,0 +1,35 @@
+// Learn tab: list of types/languages, explainer panels, example cards.
+.learn { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; align-items: start; }
+.list { display: flex; flex-direction: column; gap: 3px; padding: 10px;
+  button { width: 100%; justify-content: flex-start; background: transparent; border: 1px solid transparent; padding: 9px 12px; border-radius: 10px; text-align: left; gap: 10px;
+    &:hover { background: var(--panel2); }
+    &:global(.on) { background: color-mix(in srgb, var(--violet) 15%, transparent); border-color: var(--violet); } }
+  small { display: block; color: var(--faint); font-size: 12px; margin-top: 1px; } }
+.listDot { flex: none; }
+.listText { flex: 1; }
+.tabsBig button { font-family: var(--sans); font-size: 14px; padding: 9px 16px; gap: 7px; display: inline-flex; align-items: center; }
+.tabHint { font-size: 13.5px; }
+
+// explainers
+.lead { margin: 14px 0 0; font-size: 14.5px; }
+.body { margin-top: 0; font-size: 15px; line-height: 1.65; }
+.after { margin-bottom: 0; margin-top: 14px; }
+.summary { margin-top: 0; margin-bottom: 16px; }
+.goodfor { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14.5px;
+  li { display: flex; gap: 10px; align-items: flex-start; } }
+.avoid { gap: 8px; font-size: 14px; margin-top: 12px; align-items: flex-start; }
+.engines { font-size: 12.5px; margin-top: 14px; }
+.chips { gap: 6px; }
+
+// example cards
+.exgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+.excard { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: var(--panel2); min-width: 0; display: flex; flex-direction: column; }
+.exHead { margin-bottom: 10px; }
+.exTitle { font-size: 14.5px; }
+.explain { font-size: 14px; margin: 10px 0 14px; flex: 1; }
+.pending { font-size: 12.5px; }
+
+@media (max-width: 960px) {
+  .learn { grid-template-columns: minmax(0, 1fr); }
+  .list { flex-direction: row; overflow-x: auto; button { width: auto; white-space: nowrap; } }
+}

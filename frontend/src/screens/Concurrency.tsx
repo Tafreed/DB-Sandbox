@@ -5,7 +5,8 @@ import { TxLab, type Level, type StepOut } from '../data/mock/txlab'
 import { Tables } from '../views/DataView'
 import { QueryEditor } from '../editor/QueryEditor'
 import { hlKey } from '../store'
-import { Icon, LiveBadge, Panel, Sim, Tabs } from '../ui'
+import { Icon, LiveBadge, Panel, Sim, Tabs, cx, cssVars } from '../ui'
+import css from './Concurrency.module.scss'
 import { PlainList } from '../exec/PlainWords'
 import { plainTx } from '../exec/narrate'
 import type { TableData } from '../types'
@@ -245,11 +246,11 @@ export function Concurrency() {
     return (
       <Panel>
         <div className="coming">
-          <span className="dot" style={{ width: 14, height: 14, background: 'var(--coral)' }} />
+          <span className={cx('dot', css.statusDot)} />
           <span className="kicker">live backend · concurrency lab</span>
           <h2>PostgreSQL isn't available</h2>
           <p>{liveErr}</p>
-          <pre className="plan code" style={{ textAlign: 'left', userSelect: 'all' }}>docker compose --profile core up -d --wait postgres</pre>
+          <pre className={cx('plan code', css.cmd)}>docker compose --profile core up -d --wait postgres</pre>
           <button onClick={() => initLiveLab(si)} disabled={busy}><Icon n="refresh" />{busy ? 'Connecting…' : 'Check again'}</button>
         </div>
       </Panel>
@@ -271,17 +272,17 @@ export function Concurrency() {
           </div>
         }
       >
-        <div className="row" style={{ marginBottom: 12 }}>
-          {SCRIPTS.map((s, i) => <button key={s.name} className={'chip' + (i === si ? ' on' : '')} onClick={() => !playing && !busy && setSi(i)}>{s.name}</button>)}
+        <div className={cx('row', css.scripts)}>
+          {SCRIPTS.map((s, i) => <button key={s.name} className={cx('chip', i === si && 'on')} onClick={() => !playing && !busy && setSi(i)}>{s.name}</button>)}
         </div>
         <div className="note">{script.lesson}</div>
         {latestPlain && (
-          <div className="inshort" style={{ marginTop: 12, marginBottom: 0 }}>
-            <div className="kicker" style={{ marginBottom: 3 }}>Latest event · step {logList.length}</div>
+          <div className="inshort after">
+            <div className="kicker">Latest event · step {logList.length}</div>
             {latestPlain.text}
           </div>
         )}
-        {liveErr && <div className="errbox" style={{ marginTop: 10 }}><Icon n="error" /><span>{liveErr}</span></div>}
+        {liveErr && <div className={cx('errbox', css.err)}><Icon n="error" /><span>{liveErr}</span></div>}
       </Panel>
 
       <Tabs
@@ -294,8 +295,8 @@ export function Concurrency() {
         ]}
         right={
           tab === 'workspace' && (
-            <button type="button" className={'chip' + (showCustom ? ' on' : '')} onClick={() => setShowCustom(v => !v)}>
-              <Icon n="edit_note" style={{ fontSize: 16 }} />
+            <button type="button" className={cx('chip', showCustom && 'on')} onClick={() => setShowCustom(v => !v)}>
+              <Icon n="edit_note" size={16} />
               {showCustom ? 'Hide custom SQL' : 'Run custom SQL'}
             </button>
           )
@@ -309,26 +310,26 @@ export function Concurrency() {
               const t = txView(n)
               const mine = script.steps.map((s, i) => ({ s, i })).filter(x => x.s[0] === n)
               return (
-                <div className="lane" key={n}>
-                  <div className="lane-h">
-                    <b className="mono" style={{ fontSize: 15 }}>{n}</b>
-                    <span className={'stpill st-' + t.status}>{t.status}{t.xid ? ` · xid ${t.xid}` : ''}</span>
+                <div className={css.lane} key={n}>
+                  <div className={css.laneH}>
+                    <b className={cx('mono', css.txName)}>{n}</b>
+                    <span className={cx('stpill', `st-${t.status}`)}>{t.status}{t.xid ? ` · xid ${t.xid}` : ''}</span>
                     <span className="grow" />
                     <select value={t.level} onChange={e => setLevel(n, e.target.value as Level)} disabled={t.status === 'active' || t.status === 'waiting'} aria-label={`${n} isolation level`}>
                       {LEVELS.map(l => <option key={l}>{l}</option>)}
                     </select>
                   </div>
-                  <ul className="stmts">
+                  <ul className={css.stmts}>
                     {mine.map(({ s, i }) => (
-                      <li key={i} className={i < pc ? 'done' : i === pc ? 'next' : ''}>
-                        <Icon n={i < pc ? 'check' : i === pc ? 'arrow_right' : 'more_horiz'} style={{ fontSize: 16 }} />
+                      <li key={i} className={i < pc ? css.done : i === pc ? css.next : undefined}>
+                        <Icon n={i < pc ? 'check' : i === pc ? 'arrow_right' : 'more_horiz'} size={16} />
                         <span>{s[1]}</span>
                       </li>
                     ))}
                   </ul>
                   {t.status === 'waiting' && (
-                    <div className="pb" style={{ paddingTop: 0 }}>
-                      <div className="note" style={{ borderColor: 'var(--gold)' }}>
+                    <div className={css.blockedWrap}>
+                      <div className="note warn">
                         <b>Blocked</b> on a row lock held by {t.waitingOn || (n === 'T1' ? 'T2' : 'T1')}. Resumes as soon as {t.waitingOn || (n === 'T1' ? 'T2' : 'T1')} commits or rolls back.
                       </div>
                     </div>
@@ -340,7 +341,7 @@ export function Concurrency() {
                       </div>
                       <div className="edbar">
                         <button disabled={busy || playing} onClick={() => { if (free[n].trim()) execOne(n, free[n]) }}><Icon n="play_arrow" />Run in {n}</button>
-                        <span className="faint" style={{ fontSize: 12 }}>Runs inside {n}'s open transaction</span>
+                        <span className={cx('faint', css.hint)}>Runs inside {n}'s open transaction</span>
                       </div>
                     </>
                   )}
@@ -354,19 +355,19 @@ export function Concurrency() {
               <Tables key={script.table} tables={focus} hl={hl} compact defaultSingle />
             </Panel>
             <Panel kicker="locks" title="Who waits for whom">
-              <svg viewBox="0 0 360 120" width="100%" style={{ maxWidth: 400, maxHeight: 130, display: 'block', margin: '8px auto' }} role="img" aria-label="Lock wait graph">
+              <svg viewBox="0 0 360 120" width="100%" className={css.lockGraph} role="img" aria-label="Lock wait graph">
                 {(['T1', 'T2'] as const).map((n, i) => {
                   const t = txView(n), x = 70 + i * 220
                   const c = t.status === 'waiting' ? 'var(--gold)' : t.status === 'aborted' ? 'var(--coral)' : t.status === 'committed' ? 'var(--mint)' : 'var(--lilac)'
-                  return <g key={n}><circle cx={x} cy={60} r={32} fill="var(--panel2)" stroke={c} strokeWidth={2.2} /><text x={x} y={60} textAnchor="middle" dominantBaseline="central" style={{ fill: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 14.5 }}>{n}</text></g>
+                  return <g key={n}><circle cx={x} cy={60} r={32} fill="var(--panel2)" stroke={c} strokeWidth={2.2} /><text x={x} y={60} textAnchor="middle" dominantBaseline="central" className={css.label}>{n}</text></g>
                 })}
                 {waitEdge && (() => {
                   const from = waitEdge.name === 'T1' ? 104 : 256, to = waitEdge.name === 'T1' ? 254 : 106
-                  return <g><line x1={from} y1={60} x2={to} y2={60} stroke="var(--gold)" strokeWidth={2.5} markerEnd="url(#wa)" /><text x={180} y={44} textAnchor="middle" style={{ fill: 'var(--gold)', fontSize: 12.5 }}>waits for</text></g>
+                  return <g><line x1={from} y1={60} x2={to} y2={60} stroke="var(--gold)" strokeWidth={2.5} markerEnd="url(#wa)" /><text x={180} y={44} textAnchor="middle" className={css.waits}>waits for</text></g>
                 })()}
                 <defs><marker id="wa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--gold)" /></marker></defs>
               </svg>
-              <div className="faint mono" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>
+              <div className={cx('faint mono', css.locks)}>
                 {locksMap.size ? [...locksMap].map(([k, h]) => `${h} holds ${k}`).join('  ·  ') : 'No row locks currently held'}
               </div>
             </Panel>
@@ -375,11 +376,11 @@ export function Concurrency() {
       )}
 
       {tab === 'plain' && (
-        <Panel kicker="explained" title="Every step in plain words" right={<Icon n="record_voice_over" style={{ color: 'var(--lilac)' }} />}>
+        <Panel kicker="explained" title="Every step in plain words" right={<Icon n="record_voice_over" tone="lilac" />}>
           <PlainList items={logList.map(plainTx)} empty="Press Next step above and each transaction event is explained here in everyday language." />
           {pc >= script.steps.length && logList.length > 0 && (
-            <div className="inshort" style={{ marginTop: 14, marginBottom: 0 }}>
-              <div className="kicker" style={{ marginBottom: 4 }}>What this shows</div>
+            <div className="inshort after">
+              <div className="kicker">What this shows</div>
               {script.lesson}
             </div>
           )}
@@ -388,14 +389,14 @@ export function Concurrency() {
 
       {tab === 'log' && (
         <Panel kicker="timeline" title="SQL statement log">
-          <div className="stack" style={{ gap: 8 }}>
+          <div className="loglist">
             {logList.length === 0 && <div className="empty">Press Next step or Play to run the race.</div>}
             {logList.map((l: StepOut, i) => (
-              <div key={i} className={'logl ' + l.status}>
-                <b style={{ color: l.tx === 'T1' ? 'var(--lilac)' : 'var(--sky)' }}>{l.tx}</b>
+              <div key={i} className={cx('logl', l.status)}>
+                <b className={cx('tx', l.tx === 'T1' && 't1')}>{l.tx}</b>
                 <div>
                   <div>{l.stmt}</div>
-                  <div className={l.status === 'error' ? '' : 'muted'} style={{ color: l.status === 'error' ? 'var(--coral)' : l.status === 'waiting' ? 'var(--gold)' : l.status === 'resumed' ? 'var(--mint)' : undefined }}>→ {l.message}</div>
+                  <div className="msg">→ {l.message}</div>
                 </div>
               </div>
             ))}

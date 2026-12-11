@@ -4,7 +4,8 @@ import { info } from '../data/engines'
 import { live } from '../data/live'
 import { QueryEditor } from '../editor/QueryEditor'
 import type { EngineId, ExecEvent } from '../types'
-import { Icon, Panel, ResultTable, Sim } from '../ui'
+import { Icon, Panel, ResultTable, Sim, cx, cssVars } from '../ui'
+import css from './Challenges.module.scss'
 
 interface Challenge { id: string; engine: EngineId; title: string; task: string; start: string; ref: string; ordered?: boolean; hints: string[]; level: string }
 
@@ -93,17 +94,17 @@ export function Challenges() {
   const byLevel = CHALLENGES.reduce((m, x, i) => { (m[x.level] ??= []).push([x, i]); return m }, {} as Record<string, [Challenge, number][]>)
 
   return (
-    <div className="sandbox" style={{ gridTemplateColumns: 'minmax(220px, 300px) minmax(0, 1fr)' }}>
+    <div className={css.layout}>
       <Panel kicker="packs" title={`${solved.size} of ${CHALLENGES.length} solved`}>
-        <div className="chlist stack" style={{ gap: 2 }}>
+        <div className={css.list}>
           {Object.entries(byLevel).map(([lv, list]) => (
             <div key={lv}>
-              <div className="navh" style={{ padding: '8px 4px 4px' }}>{lv}</div>
+              <div className={css.level}>{lv}</div>
               {list.map(([x, i]) => (
                 <button key={x.id} className={i === ci ? 'on' : ''} onClick={() => pick(i)}>
-                  <Icon n={solved.has(x.id) ? 'check_circle' : 'radio_button_unchecked'} style={{ color: solved.has(x.id) ? 'var(--mint)' : 'var(--faint)' }} />
-                  <span style={{ flex: 1 }}>{x.title}</span>
-                  <span className="dot" style={{ background: info(x.engine).color }} title={info(x.engine).engine} />
+                  <Icon n={solved.has(x.id) ? 'check_circle' : 'radio_button_unchecked'} tone={solved.has(x.id) ? 'mint' : 'faint'} />
+                  <span className={css.title}>{x.title}</span>
+                  <span className="dot" style={cssVars({ '--c': info(x.engine).color })} title={info(x.engine).engine} />
                 </button>
               ))}
             </div>
@@ -112,8 +113,8 @@ export function Challenges() {
       </Panel>
       <div className="stack">
         <Panel kicker={`${info(c.engine).engine} · ${c.level}`} title={c.title} pad={false}
-          right={IS_LIVE ? <span className="tpill mono" style={{ color: 'var(--mint)' }}>{info(c.engine).engine} live</span> : undefined}>
-          <div className="pb"><p style={{ margin: 0, fontSize: 15 }}>{c.task}</p></div>
+          right={IS_LIVE ? <span className="tpill mono t-mint">{info(c.engine).engine} live</span> : undefined}>
+          <div className="pb"><p className={css.task}>{c.task}</p></div>
           <div className="editor-wrap">
             <QueryEditor key={c.id} path={`ch-${c.id}`} lang={lang} value={q} onChange={v => setCode(s => ({ ...s, [c.id]: v }))} onRun={() => check()} validate={validate} height={150} />
           </div>
@@ -125,16 +126,16 @@ export function Challenges() {
             <button className="ghost" onClick={() => { setCode(s => ({ ...s, [c.id]: c.ref })); setRes(null) }}>Show solution</button>
           </div>
         </Panel>
-        {hint > 0 && <Panel kicker="hints">{c.hints.slice(0, hint).map((h, i) => <div key={i} className="row" style={{ gap: 8, marginBottom: 4 }}><Icon n="lightbulb" style={{ color: 'var(--gold)' }} />{h}</div>)}</Panel>}
+        {hint > 0 && <Panel kicker="hints">{c.hints.slice(0, hint).map((h, i) => <div key={i} className={cx('row', css.hint)}><Icon n="lightbulb" tone="gold" />{h}</div>)}</Panel>}
         {tutor && (
-          <div className="tutor">
-            <div className="row" style={{ marginBottom: 6 }}><Icon n="auto_awesome" style={{ color: 'var(--lilac)' }} /><b>Tutor</b><span className="grow" /><Sim>{tutor.source}</Sim></div>
-            {tutor.lines.map((t, i) => <p key={i} style={{ margin: '4px 0' }}>{t}</p>)}
+          <div className={css.tutor}>
+            <div className={cx('row', css.tutorHead)}><Icon n="auto_awesome" tone="lilac" /><b>Tutor</b><span className="grow" /><Sim>{tutor.source}</Sim></div>
+            {tutor.lines.map((t, i) => <p key={i}>{t}</p>)}
           </div>
         )}
         {res && (
-          <Panel kicker="check" title={res.ok ? 'Passed' : 'Try again'} right={<Icon n={res.ok ? 'check_circle' : 'cancel'} style={{ color: res.ok ? 'var(--mint)' : 'var(--coral)', fontSize: 22 }} />}>
-            <p style={{ marginTop: 0 }}>{res.msg}</p>
+          <Panel kicker="check" title={res.ok ? 'Passed' : 'Try again'} right={<Icon n={res.ok ? 'check_circle' : 'cancel'} size={22} tone={res.ok ? 'mint' : 'coral'} />}>
+            <p className={css.msg}>{res.msg}</p>
             {res.rows && res.cols && <ResultTable columns={res.cols} rows={res.rows} />}
           </Panel>
         )}

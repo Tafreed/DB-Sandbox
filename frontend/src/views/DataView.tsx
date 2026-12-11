@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, type MotionStyle } from 'framer-motion'
 import type { EngineData, NodeData, EdgeData, TableData } from '../types'
 import { hlKey, useStore } from '../store'
-import { Icon } from '../ui'
+import { Icon , cssVars, cx } from '../ui'
+import css from './DataView.module.scss'
 
 type Hl = Record<string, { kind: string; by?: string }>
 type Tone = 'sky' | 'mint' | 'gold' | 'coral' | 'lilac'
@@ -40,7 +41,7 @@ const toneForKind = (kind?: string): Tone =>
 const cls = (hl: Hl, target: string, id: any) => { const h = hl[hlKey(target, id)]; return h ? 'hl-' + h.kind : '' }
 const LockBadge = ({ hl, target, id }: { hl: Hl; target: string; id: any }) => {
   const h = hl[hlKey(target, id)]
-  return h?.kind === 'lock' ? <span className="lockb"><Icon n="lock" />{h.by}</span> : null
+  return h?.kind === 'lock' ? <span className={css.lockb}><Icon n="lock" />{h.by}</span> : null
 }
 
 /** Right-angled connector with small rounded corners: source edge → gutter → target edge. */
@@ -144,7 +145,7 @@ function ArrowOverlay({
   if (!arrows.length) return null
 
   return (
-    <svg className="link-overlay" aria-hidden="true">
+    <svg className={css.linkOverlay} aria-hidden="true">
       <defs>
         {(Object.keys(TONE_VAR) as Tone[]).map(tone => (
           <marker
@@ -289,51 +290,51 @@ export function Tables({
   }, [shown, hl, steps])
 
   return (
-    <div className="stack" style={{ gap: 14 }}>
+    <div className={css.view}>
       {tables.length > 1 && (
-        <div className="row" style={{ gap: 6 }}>
+        <div className={cx('row', css.picks)}>
           {tables.map(t => {
             const hits = countTouches(t.name)
             return (
               <button
                 key={t.name}
                 type="button"
-                className={'chip' + (validPick === t.name ? ' on' : '')}
+                className={cx('chip', validPick === t.name && 'on')}
                 onClick={() => setPick(t.name)}
               >
                 <span className="mono">{t.name}</span>
-                <span className="faint mono" style={{ fontSize: 11 }}>{t.rows.length}</span>
-                {hits > 0 && <span className="dot" style={{ background: 'var(--mint)' }} title={`${hits} rows highlighted`} />}
+                <span className={cx('faint mono', css.count)}>{t.rows.length}</span>
+                {hits > 0 && <span className="dot mint" title={`${hits} rows highlighted`} />}
               </button>
             )
           })}
           <button
             type="button"
-            className={'chip' + (validPick === '__all__' ? ' on' : '')}
+            className={cx('chip', validPick === '__all__' && 'on')}
             onClick={() => setPick('__all__')}
           >
             All ({tables.length})
           </button>
         </div>
       )}
-      <div className="link-stage" ref={stageRef}>
+      <div className={css.linkStage} ref={stageRef}>
         <ArrowOverlay stageRef={stageRef} specs={linkSpecs} uid="tbl" />
-        <div className="tgrid" style={shown.length === 1 ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
+        <div className={compact ? cx(css.grid, shown.length === 1 && css.single) : css.flow}>
           {shown.map(t => {
             const pk = t.columns.find(c => c.pk)?.name ?? t.columns[0]?.name
             const pkIdx = t.indexes.find(i => i.column === pk)?.name ?? `${t.name}_pkey`
             return (
-              <div className="tcard" key={t.name}>
-                <div className="th">
-                  <Icon n="table" style={{ color: 'var(--mint)' }} />
+              <div className={css.card} key={t.name}>
+                <div className={css.th}>
+                  <Icon n="table" tone="mint" />
                   <b>{t.name}</b>
-                  <span className="faint mono" style={{ fontSize: 11.5 }}>{t.rows.length} rows</span>
+                  <span className={cx('faint mono', css.countLg)}>{t.rows.length} rows</span>
                   <span className="grow" />
                   {!compact && t.indexes.filter(i => !i.name.endsWith('_pkey')).map(i => (
                     <span key={i.name} data-idx={`${t.name}|${i.name}`} className="tpill mono" title="B-tree index">{i.name}</span>
                   ))}
                 </div>
-                <div className="tscroll" style={compact ? { maxHeight: 240 } : undefined}>
+                <div className={cx(css.scroll, compact && css.scrollCompact)}>
                   <table className="grid">
                     <thead>
                       <tr>{t.columns.map(c => (
@@ -342,7 +343,7 @@ export function Tables({
                           data-idx={c.pk ? `${t.name}|${pkIdx}` : undefined}
                           title={`${c.type}${c.fk ? ' → ' + c.fk : ''}`}
                         >
-                          {c.name}{c.pk && <span className="colkey">PK</span>}{c.fk && <span className="colfk">FK→</span>}{c.indexed && !c.pk && <span className="colix">IX</span>}
+                          {c.name}{c.pk && <span className={css.colkey}>PK</span>}{c.fk && <span className={css.colfk}>FK→</span>}{c.indexed && !c.pk && <span className={css.colix}>IX</span>}
                         </th>
                       ))}</tr>
                     </thead>
@@ -392,12 +393,12 @@ function Json({ v, depth = 0 }: { v: any; depth?: number }): any {
   }
   if (v && typeof v === 'object') {
     const ks = Object.keys(v)
-    if (ks.length <= 3 && depth > 0 && ks.every(k => typeof v[k] !== 'object')) return <>{'{ '}{ks.map((k, i) => <span key={k}>{i ? ', ' : ''}<span className="j-k">{k}</span>: <Json v={v[k]} /></span>)}{' }'}</>
-    return <>{'{'}{'\n'}{ks.map((k, i) => <span key={k}>{pad}<span className="j-k">{k}</span>: <Json v={v[k]} depth={depth + 1} />{i < ks.length - 1 ? ',' : ''}{'\n'}</span>)}{end}{'}'}</>
+    if (ks.length <= 3 && depth > 0 && ks.every(k => typeof v[k] !== 'object')) return <>{'{ '}{ks.map((k, i) => <span key={k}>{i ? ', ' : ''}<span className={css.jK}>{k}</span>: <Json v={v[k]} /></span>)}{' }'}</>
+    return <>{'{'}{'\n'}{ks.map((k, i) => <span key={k}>{pad}<span className={css.jK}>{k}</span>: <Json v={v[k]} depth={depth + 1} />{i < ks.length - 1 ? ',' : ''}{'\n'}</span>)}{end}{'}'}</>
   }
-  if (typeof v === 'string') return <span className="j-s">"{v}"</span>
-  if (typeof v === 'number') return <span className="j-n">{v}</span>
-  return <span className="j-b">{String(v)}</span>
+  if (typeof v === 'string') return <span className={css.jS}>"{v}"</span>
+  if (typeof v === 'number') return <span className={css.jN}>{v}</span>
+  return <span className={css.jB}>{String(v)}</span>
 }
 
 function Docs({
@@ -441,38 +442,38 @@ function Docs({
   }, [shown, hl, steps])
 
   return (
-    <div className="stack" style={{ gap: 14 }}>
+    <div className={css.view}>
       {data.collections.length > 1 && (
-        <div className="row" style={{ gap: 6 }}>
+        <div className={cx('row', css.picks)}>
           {data.collections.map(c => (
-            <button key={c.name} type="button" className={'chip' + (validPick === c.name ? ' on' : '')} onClick={() => setPick(c.name)}>
+            <button key={c.name} type="button" className={cx('chip', validPick === c.name && 'on')} onClick={() => setPick(c.name)}>
               <span className="mono">{c.name}</span>
-              <span className="faint mono" style={{ fontSize: 11 }}>{c.docs.length}</span>
+              <span className={cx('faint mono', css.count)}>{c.docs.length}</span>
             </button>
           ))}
-          <button type="button" className={'chip' + (validPick === '__all__' ? ' on' : '')} onClick={() => setPick('__all__')}>
+          <button type="button" className={cx('chip', validPick === '__all__' && 'on')} onClick={() => setPick('__all__')}>
             All ({data.collections.length})
           </button>
         </div>
       )}
-      <div className="link-stage" ref={stageRef}>
+      <div className={css.linkStage} ref={stageRef}>
         <ArrowOverlay stageRef={stageRef} specs={linkSpecs} uid="doc" />
-        <div className={shown.length > 1 ? 'tgrid doc-cols' : 'stack'} style={shown.length > 1 ? undefined : { gap: 16 }}>
+        <div className={shown.length > 1 ? css.flow : css.docsStack}>
           {shown.map(c => (
-            <div key={c.name} className={shown.length > 1 ? 'tcard doc-col' : undefined}>
-              <div className={shown.length > 1 ? 'th' : 'row'} style={shown.length > 1 ? undefined : { marginBottom: 8 }}>
-                <Icon n="description" style={{ color: 'var(--sky)' }} /><b className="mono">{c.name}</b>
-                <span className="faint mono" style={{ fontSize: 11.5 }}>{c.docs.length} documents</span>
+            <div key={c.name} className={shown.length > 1 ? cx(css.card, css.docCol) : undefined}>
+              <div className={shown.length > 1 ? css.th : cx('row', css.docsHead)}>
+                <Icon n="description" tone="sky" /><b className="mono">{c.name}</b>
+                <span className={cx('faint mono', css.countLg)}>{c.docs.length} documents</span>
                 <span className="grow" />
                 {c.indexes.map(i => <span key={i} data-doc-idx={`${c.name}|${i}_1`} className="tpill mono">{i}_1</span>)}
               </div>
-              <div className={shown.length > 1 ? 'tscroll doc-list' : 'dgrid'}>
+              <div className={shown.length > 1 ? cx(css.scroll, css.docList) : css.dgrid}>
                 <AnimatePresence initial={false}>
                   {c.docs.map(d => (
                     <motion.pre
                       key={d._id}
                       data-doc={`${c.name}|${d._id}`}
-                      className={'doc ' + cls(hl, c.name, d._id)}
+                      className={cx(css.doc, cls(hl, c.name, d._id))}
                       layout="position"
                       initial={{ opacity: 0, scale: .96 }}
                       animate={{ opacity: 1, scale: 1 }}
@@ -514,10 +515,10 @@ function Kv({ data, hl }: { data: Extract<EngineData, { kind: 'kv' }>; hl: Hl })
   if (!data.keys.length) return <div className="empty">The keyspace is empty. Try <span className="mono">SET greeting hello</span></div>
   const show = (k: any) => k.type === 'hash' ? Object.entries(k.value).map(([a, b]) => `${a}=${b}`).join('  ') : k.type === 'zset' ? Object.entries(k.value).sort((a: any, b: any) => b[1] - a[1]).map(([a, b]) => `${a}:${b}`).join('  ') : Array.isArray(k.value) ? `[${k.value.join(', ')}]` : String(k.value)
   return (
-    <div className="link-stage" ref={stageRef}>
+    <div className={css.linkStage} ref={stageRef}>
       <ArrowOverlay stageRef={stageRef} specs={linkSpecs} uid="kv" />
-      <div className="tcard kv-card">
-        <div className="tscroll" style={{ maxHeight: 380 }}>
+      <div className={cx(css.card, css.kvCard)}>
+        <div className={css.scroll}>
           <table className="grid">
             <thead><tr><th>key</th><th>type</th><th>value</th><th>ttl</th></tr></thead>
             <tbody>
@@ -536,14 +537,14 @@ function Kv({ data, hl }: { data: Extract<EngineData, { kind: 'kv' }>; hl: Hl })
                     >
                       <td>
                         {h && (
-                          <span className="kv-ptr" style={{ color: TONE_VAR[toneForKind(h.kind)] }} title={h.kind}>
-                            <Icon n="east" style={{ fontSize: 15 }} />
+                          <span className={css.kvPtr} style={cssVars({ '--c': TONE_VAR[toneForKind(h.kind)] })} title={h.kind}>
+                            <Icon n="east" size={15} />
                           </span>
                         )}
                         {k.key}
                       </td>
                       <td><span className="tpill">{k.type}</span></td>
-                      <td style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>{show(k)}</td>
+                      <td className={css.wrapCell}>{show(k)}</td>
                       <td className={k.ttl != null ? '' : 'faint'}>{k.ttl != null ? k.ttl + ' s' : 'none'}</td>
                     </motion.tr>
                   )
@@ -565,7 +566,7 @@ function Graph({ nodes, edges, hl }: { nodes: NodeData[]; edges: EdgeData[]; hl:
   const markerKey = (k?: string) => k === 'read' ? 'sky' : k === 'write' ? 'mint' : k === 'update' ? 'gold' : k === 'lock' || k === 'delete' ? 'coral' : k === 'scan' ? 'lilac' : 'faint'
 
   return (
-    <div className="graph" style={{ maxWidth: 880, margin: '0 auto' }}>
+    <div className={css.graph}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Graph of nodes and relationships">
         <defs>
           <marker id="garr-faint" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="var(--faint)" /></marker>
@@ -587,7 +588,7 @@ function Graph({ nodes, edges, hl }: { nodes: NodeData[]; edges: EdgeData[]; hl:
           const c = color(effKind)
           const mk = markerKey(effKind)
           return (
-            <g className="gedge" key={e.id}>
+            <g className={css.gedge} key={e.id}>
               {c && (
                 <line
                   x1={x1}
@@ -606,14 +607,14 @@ function Graph({ nodes, edges, hl }: { nodes: NodeData[]; edges: EdgeData[]; hl:
                 y2={y2}
                 stroke={c ?? 'var(--line2)'}
                 strokeWidth={c ? 2.4 : 1.35}
-                className={c ? 'link-flow' : undefined}
+                className={c ? css.animFlow : undefined}
                 markerEnd={`url(#garr-${mk})`}
                 markerStart={e.type === 'FRIEND' ? `url(#garr-${mk})` : undefined}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: .35 }}
               />
-              <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 6} textAnchor="middle" style={c ? { fill: c, fontWeight: 600 } : undefined}>{e.type}</text>
+              <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 6} textAnchor="middle" className={c ? css.hot : undefined} style={c ? cssVars({ '--c': c }) : undefined}>{e.type}</text>
             </g>
           )
         })}
@@ -623,19 +624,19 @@ function Graph({ nodes, edges, hl }: { nodes: NodeData[]; edges: EdgeData[]; hl:
           const person = n.label === 'Person'
           const base = person ? 'var(--lilac)' : 'var(--mint)'
           return (
-            <motion.g className="gnode" key={n.id} initial={{ opacity: 0, scale: .6 }} animate={{ opacity: 1, scale: 1 }} style={{ transformOrigin: `${n.x}px ${n.y}px` }}>
+            <motion.g className={css.gnode} key={n.id} initial={{ opacity: 0, scale: .6 }} animate={{ opacity: 1, scale: 1 }} style={cssVars({ '--o': `${n.x}px ${n.y}px` }) as MotionStyle}>
               {person
                 ? <circle cx={n.x} cy={n.y} r={26} fill={c ? `color-mix(in srgb, ${c} 30%, var(--panel))` : 'var(--panel2)'} stroke={c ?? base} strokeWidth={c ? 2.5 : 1.4} />
                 : <rect x={n.x - 46} y={n.y - 17} width={92} height={34} rx={9} fill={c ? `color-mix(in srgb, ${c} 30%, var(--panel))` : 'var(--panel2)'} stroke={c ?? base} strokeWidth={c ? 2.5 : 1.4} />}
               <text x={n.x} y={n.y} textAnchor="middle" dominantBaseline="central">{String(n.props.name ?? n.id)}</text>
-              {h?.kind === 'lock' && <text x={n.x} y={n.y + (person ? 40 : 30)} textAnchor="middle" style={{ fill: 'var(--coral)', fontSize: 11 }}>locked</text>}
+              {h?.kind === 'lock' && <text x={n.x} y={n.y + (person ? 40 : 30)} textAnchor="middle" className={css.lockedLabel}>locked</text>}
             </motion.g>
           )
         })}
       </svg>
-      <div className="legend" style={{ padding: '0 4px' }}>
-        <span><i style={{ background: 'var(--panel2)', border: '1.5px solid var(--lilac)', borderRadius: '50%' }} />:Person</span>
-        <span><i style={{ background: 'var(--panel2)', border: '1.5px solid var(--mint)' }} />:Product</span>
+      <div className={cx('legend', css.graphLegend)}>
+        <span><i className={css.swPerson} />:Person</span>
+        <span><i className={css.swProduct} />:Product</span>
       </div>
     </div>
   )

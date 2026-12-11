@@ -3,7 +3,8 @@ import { IS_LIVE, LANG, api } from '../data/api'
 import { info } from '../data/engines'
 import type { EngineId, ExecEvent } from '../types'
 import { QueryEditor } from '../editor/QueryEditor'
-import { Icon, LiveBadge, Panel, Sim, Tabs } from '../ui'
+import { Icon, LiveBadge, Panel, Sim, Tabs, cx, cssVars } from '../ui'
+import css from './Compare.module.scss'
 
 interface Task { name: string; why: string; q: Partial<Record<EngineId, string>>; notes: Partial<Record<EngineId, string>> }
 const TASKS: Task[] = [
@@ -67,23 +68,22 @@ export function Compare() {
           </div>
         }
       >
-        <div className="row" style={{ marginBottom: 12 }}>
-          {TASKS.map((x, i) => <button key={x.name} className={'chip' + (i === ti ? ' on' : '')} onClick={() => { setTi(i); setRes({}) }} disabled={busy}>{x.name}</button>)}
+        <div className={cx('row', css.tasks)}>
+          {TASKS.map((x, i) => <button key={x.name} className={cx('chip', i === ti && 'on')} onClick={() => { setTi(i); setRes({}) }} disabled={busy}>{x.name}</button>)}
         </div>
-        <p className="muted" style={{ margin: '0 0 18px' }}>{t.why}</p>
-        <div className="stack" style={{ gap: 6 }}>
+        <p className={cx('muted', css.why)}>{t.why}</p>
+        <div className={css.bars}>
           {IDS.map(id => {
             const r = res[id]
             return (
               <div
-                className="hbar"
+                className={cx('hbar', css.bar)}
                 key={id}
-                style={{ gridTemplateColumns: '165px minmax(0,1fr) 230px', cursor: 'pointer' }}
                 onClick={() => setPick(id)}
               >
-                <span className="row" style={{ gap: 8 }}><span className="dot" style={{ background: info(id).color }} /><b>{info(id).engine}</b></span>
-                <div className="trk"><i style={{ width: r ? `${Math.max(1.5, (r.ms / max) * 100)}%` : 0, background: info(id).color }} /></div>
-                <span className="mono" style={{ fontSize: 12, textAlign: 'right' }}>{r ? (r.err ? 'error' : `${r.ms.toFixed(3)} ms · ${r.examined} examined · ${r.rows} out`) : busy ? '…' : 'click Run'}</span>
+                <span className={cx('row', css.engine)}><span className="dot" style={cssVars({ '--c': info(id).color })} /><b>{info(id).engine}</b></span>
+                <div className="trk"><i style={cssVars({ '--w': r ? `${Math.max(1.5, (r.ms / max) * 100)}%` : '0', '--c': info(id).color })} /></div>
+                <span className="num">{r ? (r.err ? 'error' : `${r.ms.toFixed(3)} ms · ${r.examined} examined · ${r.rows} out`) : busy ? '…' : 'click Run'}</span>
               </div>
             )
           })}
@@ -103,7 +103,7 @@ export function Compare() {
         {shownEngines.map(id => (
           <Panel key={id + ti} kicker={info(id).type} title={`${info(id).engine} query`} pad={false}>
             <QueryEditor path={`cmp-${id}-${ti}`} lang={LANG[id] ?? 'sql'} value={t.q[id]!} onChange={() => {}} readOnly height={shownEngines.length === 1 ? 150 : 120} />
-            <div className="edbar"><Icon n="info" style={{ color: 'var(--lilac)' }} /><span className="muted" style={{ fontSize: 13.5 }}>{t.notes[id]}</span></div>
+            <div className="edbar"><Icon n="info" tone="lilac" /><span className={cx('muted', css.note)}>{t.notes[id]}</span></div>
           </Panel>
         ))}
       </div>

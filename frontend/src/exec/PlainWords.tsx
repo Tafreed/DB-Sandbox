@@ -2,7 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useStore } from '../store'
 import { info } from '../data/engines'
 import { plainStep, plainSummary, type Acid, type Plain } from './narrate'
-import { Icon, Panel } from '../ui'
+import { Icon, Panel, cx } from '../ui'
+import css from './PlainWords.module.scss'
 
 const ACID_TIP: Record<Acid, string> = {
   Atomicity: 'All or nothing: a change happens completely or not at all.',
@@ -13,20 +14,20 @@ const ACID_TIP: Record<Acid, string> = {
 
 export const AcidChips = ({ acid }: { acid?: Acid[] }) =>
   acid?.length ? (
-    <div className="row" style={{ gap: 6, marginTop: 8 }}>
-      {acid.map(a => <span key={a} className="acid" title={ACID_TIP[a]}><b>{a[0]}</b>{a.slice(1)}</span>)}
+    <div className={cx('row', css.acidRow)}>
+      {acid.map(a => <span key={a} className={css.acid} title={ACID_TIP[a]}><b>{a[0]}</b>{a.slice(1)}</span>)}
     </div>
   ) : null
 
 /** A list of plain-language lines, newest highlighted. */
 export function PlainList({ items, empty, now }: { items: Plain[]; empty: string; now?: number }) {
-  if (!items.length) return <div className="empty" style={{ padding: 14 }}>{empty}</div>
+  if (!items.length) return <div className={cx('empty', css.emptyList)}>{empty}</div>
   return (
-    <ol className="plain">
+    <ol className={css.plain}>
       <AnimatePresence initial={false}>
         {items.map((p, i) => (
-          <motion.li key={i} className={i === (now ?? items.length - 1) ? 'cur' : ''} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-            <span className="n">{i + 1}</span>
+          <motion.li key={i} className={i === (now ?? items.length - 1) ? css.cur : undefined} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+            <span className={css.n}>{i + 1}</span>
             <div>{p.text}<AcidChips acid={p.acid} /></div>
           </motion.li>
         ))}
@@ -55,8 +56,8 @@ export function PlainWords({ bare = false }: { bare?: boolean }) {
   const body = (
     <>
       {summary && (
-        <motion.div className={'inshort' + (error ? ' bad' : '')} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          <div className="kicker" style={{ marginBottom: 4 }}>{error ? 'What went wrong' : 'In short'}</div>
+        <motion.div className={cx('inshort', error && 'bad')} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <div className={cx('kicker', css.shortLabel)}>{error ? 'What went wrong' : 'In short'}</div>
           {summary.text}
           <AcidChips acid={summary.acid} />
         </motion.div>
@@ -66,7 +67,7 @@ export function PlainWords({ bare = false }: { bare?: boolean }) {
   )
   if (bare) return body
   return (
-    <Panel kicker="explained" title="In plain words" right={<Icon n="record_voice_over" style={{ color: 'var(--lilac)' }} />}>
+    <Panel kicker="explained" title="In plain words" right={<Icon n="record_voice_over" tone="lilac" />}>
       {body}
     </Panel>
   )

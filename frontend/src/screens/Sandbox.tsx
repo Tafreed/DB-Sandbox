@@ -7,7 +7,8 @@ import { DataView } from '../views/DataView'
 import { ExecPanel } from '../exec/ExecPanel'
 import { PlainWords } from '../exec/PlainWords'
 import { QueryEditor } from '../editor/QueryEditor'
-import { Icon, Legend, LiveBadge, Panel, ResultTable } from '../ui'
+import { Icon, Legend, LiveBadge, Panel, ResultTable, cssVars, cx } from '../ui'
+import css from './Sandbox.module.scss'
 import type { EngineId } from '../types'
 
 export function EnginePicker() {
@@ -21,18 +22,18 @@ export function EnginePicker() {
   }, [])
   const cur = info(engine)
   return (
-    <div className="picker" ref={ref}>
-      <button className="pick-btn" onClick={() => setOpen(o => !o)} disabled={running} aria-expanded={open}>
-        <span className="dot" style={{ background: cur.color }} />
+    <div className={css.picker} ref={ref}>
+      <button className={css.pickBtn} onClick={() => setOpen(o => !o)} disabled={running} aria-expanded={open}>
+        <span className="dot" style={cssVars({ '--c': cur.color })} />
         <b>{cur.type}</b><span className="muted">· {cur.engine}</span>
         <Icon n="expand_more" />
       </button>
       {open && (
-        <div className="pick-pop" role="listbox">
+        <div className={css.pickPop} role="listbox">
           {ENGINES.map(e => (
-            <button key={e.id} className={'pick-item' + (e.id === engine ? ' on' : '')} onClick={() => { setEngine(e.id); setOpen(false) }} role="option" aria-selected={e.id === engine}>
-              <span className="d" style={{ background: e.color }} />
-              <span><b>{e.type}</b> <span className="muted">· {e.engine}</span>{!e.mvp && <span className="tpill" style={{ marginLeft: 6 }}>{e.phase}</span>}<small>{e.blurb}</small></span>
+            <button key={e.id} className={cx(css.pickItem, e.id === engine && 'on')} onClick={() => { setEngine(e.id); setOpen(false) }} role="option" aria-selected={e.id === engine}>
+              <span className={css.pickDot} style={cssVars({ '--c': e.color })} />
+              <span><b>{e.type}</b> <span className="muted">· {e.engine}</span>{!e.mvp && <span className={cx('tpill', css.phase)}>{e.phase}</span>}<small>{e.blurb}</small></span>
             </button>
           ))}
         </div>
@@ -75,9 +76,9 @@ export function Sandbox() {
 
   const outTab = inspectTab
   return (
-    <div className="sbx">
+    <div className={css.sbx}>
       {/* Full-width stage: the data you are querying, with live highlights */}
-      <section className={'panel stage' + (running ? ' glow' : '')}>
+      <section className={cx('panel', running && 'glow')}>
         <div className="ph">
           <span className="kicker">{meta.type}</span>
           <h3>{meta.engine} · {dataset[engine] === 'empty' ? 'empty sandbox' : 'shop data'}</h3>
@@ -85,46 +86,46 @@ export function Sandbox() {
           {IS_LIVE && <LiveBadge label={`${meta.engine} live`} />}
           <Legend />
         </div>
-        <div className="pb stage-body">
+        <div className={css.stageBody}>
           <DataView data={views[engine]} />
         </div>
       </section>
 
       {/* Console: write on the left, read what happened on the right */}
-      <div className="console">
+      <div className={css.console}>
         <Panel
           kicker="query"
           title={{ sql: 'SQL editor', mongo: 'MongoDB shell', redis: 'Redis commands', cypher: 'Cypher editor' }[lang]}
           pad={false}
           right={
-            <div className="row" style={{ gap: 6 }}>
-              <button type="button" className={'chip' + (drawer === 'examples' ? ' on' : '')} onClick={() => setDrawer(d => (d === 'examples' ? null : 'examples'))}>
-                <Icon n="auto_awesome_motion" style={{ fontSize: 15, color: 'var(--lilac)' }} />Examples ({presets.length})
+            <div className={cx('row', css.tight)}>
+              <button type="button" className={cx('chip', drawer === 'examples' && 'on')} onClick={() => setDrawer(d => (d === 'examples' ? null : 'examples'))}>
+                <Icon n="auto_awesome_motion" size={15} tone="lilac" />Examples ({presets.length})
               </button>
               {history.length > 0 && (
-                <button type="button" className={'chip' + (drawer === 'history' ? ' on' : '')} onClick={() => setDrawer(d => (d === 'history' ? null : 'history'))}>
-                  <Icon n="history" style={{ fontSize: 15 }} />Recent
+                <button type="button" className={cx('chip', drawer === 'history' && 'on')} onClick={() => setDrawer(d => (d === 'history' ? null : 'history'))}>
+                  <Icon n="history" size={15} />Recent
                 </button>
               )}
             </div>
           }
         >
           {drawer === 'examples' && presets.length > 0 && (
-            <div className="drawer">
+            <div className={css.drawer}>
               {presets.map(p => (
-                <button key={p.name} className="drawer-item" disabled={running} onClick={() => { setQuery(engine, p.query); setDrawer(null); doRun(p.query) }}>
-                  <Icon n="play_arrow" style={{ fontSize: 16, color: 'var(--lilac)' }} />
+                <button key={p.name} className={css.drawerItem} disabled={running} onClick={() => { setQuery(engine, p.query); setDrawer(null); doRun(p.query) }}>
+                  <Icon n="play_arrow" size={16} tone="lilac" />
                   <span><b>{p.name}</b><small>{p.blurb}</small></span>
                 </button>
               ))}
             </div>
           )}
           {drawer === 'history' && history.length > 0 && (
-            <div className="drawer">
+            <div className={css.drawer}>
               {history.slice(0, 6).map(item => (
-                <button key={item.at} className="drawer-item" onClick={() => { useStore.getState().setEngine(item.engine as EngineId); setQuery(item.engine, item.query); setDrawer(null) }}>
-                  <Icon n={item.ok ? 'check_circle' : 'error'} style={{ color: item.ok ? 'var(--mint)' : 'var(--coral)' }} />
-                  <span style={{ minWidth: 0 }}><b className="mono" style={{ fontWeight: 400, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>{item.query.replace(/\s+/g, ' ')}</b><small>{info(item.engine).engine} · {item.ms.toFixed(2)} ms</small></span>
+                <button key={item.at} className={css.drawerItem} onClick={() => { useStore.getState().setEngine(item.engine as EngineId); setQuery(item.engine, item.query); setDrawer(null) }}>
+                  <Icon n={item.ok ? 'check_circle' : 'error'} tone={item.ok ? 'mint' : 'coral'} />
+                  <span className={css.histText}><b className={cx('mono', css.histQuery)}>{item.query.replace(/\s+/g, ' ')}</b><small>{info(item.engine).engine} · {item.ms.toFixed(2)} ms</small></span>
                 </button>
               ))}
             </div>
@@ -136,7 +137,7 @@ export function Sandbox() {
             <button className="primary" disabled={running} onClick={() => doRun(q)}><Icon n="play_arrow" />Run query</button>
             {lang === 'sql' && <button disabled={running} onClick={() => doRun(q, true)}><Icon n="account_tree" />Explain only</button>}
             <span className="grow" />
-            <span className="faint" style={{ fontSize: 12 }}><kbd>⌘/Ctrl</kbd> <kbd>Enter</kbd> run · <kbd>Ctrl</kbd> <kbd>Space</kbd> suggest</span>
+            <span className={cx('faint', css.hint)}><kbd>⌘/Ctrl</kbd> <kbd>Enter</kbd> run · <kbd>Ctrl</kbd> <kbd>Space</kbd> suggest</span>
           </div>
         </Panel>
 
@@ -145,7 +146,7 @@ export function Sandbox() {
           glow={running}
           title={outTab === 'plain' ? 'In plain words' : outTab === 'plan' ? 'Plan and timings' : 'Result'}
           right={
-            <div className="row" style={{ gap: 8 }}>
+            <div className={cx('row', css.controls)}>
               <div className="seg">
                 <button type="button" className={outTab === 'plain' ? 'on' : ''} onClick={() => setInspectTab('plain')}>Plain words</button>
                 <button type="button" className={outTab === 'plan' ? 'on' : ''} onClick={() => setInspectTab('plan')}>Plan{steps.length ? ` (${steps.length})` : ''}</button>
@@ -159,7 +160,7 @@ export function Sandbox() {
             </div>
           }
         >
-          <div className="console-out">
+          <div className={css.consoleOut}>
             {outTab === 'plain' && <PlainWords bare />}
             {outTab === 'plan' && <ExecPanel bare hideResult />}
             {outTab === 'result' && (result
@@ -189,11 +190,11 @@ function EngineDown({ id, health }: { id: EngineId; health: Health }) {
   return (
     <Panel>
       <div className="coming">
-        <span className="dot" style={{ width: 14, height: 14, background: 'var(--coral)' }} />
+        <span className={cx('dot', css.statusDot)} />
         <span className="kicker">live backend · {e.type}</span>
         <h2>{e.engine} isn't available</h2>
         <p>{why}</p>
-        <pre className="plan code" style={{ textAlign: 'left', userSelect: 'all' }}>{health === 'missing' ? `docker compose --profile core up -d --wait ${DOCKER_SERVICE[id]}` : cmd}</pre>
+        <pre className={cx('plan code', css.cmd)}>{health === 'missing' ? `docker compose --profile core up -d --wait ${DOCKER_SERVICE[id]}` : cmd}</pre>
         <button onClick={retry} disabled={busy}><Icon n="refresh" />{busy ? 'Checking…' : 'Check again'}</button>
       </div>
     </Panel>
@@ -205,11 +206,11 @@ function ComingSoon({ id }: { id: EngineId }) {
   return (
     <Panel>
       <div className="coming">
-        <span className="dot" style={{ width: 14, height: 14, background: e.color }} />
+        <span className={cx('dot', css.statusDot)} style={cssVars({ '--c': e.color })} />
         <span className="kicker">{e.phase} · {e.type}</span>
         <h2>{e.engine}</h2>
         <p>{e.preview}</p>
-        <p className="faint" style={{ fontSize: 13 }}>It plugs into the same editor, data view and execution panel as the four engines you can use today.</p>
+        <p className={cx('faint', css.small)}>It plugs into the same editor, data view and execution panel as the four engines you can use today.</p>
         <button onClick={() => useStore.getState().setEngine('pg')}><Icon n="arrow_back" />Back to PostgreSQL</button>
       </div>
     </Panel>

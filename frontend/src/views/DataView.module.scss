@@ -1,0 +1,56 @@
+// Database visualizer: tables, documents, keys, graph, and the link connectors.
+
+.view { display: flex; flex-direction: column; gap: 14px; }
+.picks { gap: 6px; }
+.count { font-size: 11px; }
+.countLg { font-size: 11.5px; }
+
+// connectors
+.linkStage { position: relative; }
+.linkOverlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; overflow: visible; }
+
+// tables: wide flow (Sandbox stage) or compact grid (labs)
+.flow { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 44px; row-gap: 20px;
+  > .card { flex: 1 1 0; min-width: max-content; } }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.single { grid-template-columns: minmax(0, 1fr); }
+.card { border: 1px solid var(--line); border-radius: 13px; background: var(--panel2); overflow: hidden; min-width: 0; }
+.th { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line);
+  b { font-family: var(--mono); font-size: 13.5px; font-weight: 600; } }
+.scroll { max-height: 380px; overflow: auto; }
+.scrollCompact { max-height: 240px; }
+.colkey { color: var(--gold); font-size: 10px; margin-left: 4px; }
+.colfk { color: var(--sky); font-size: 10px; margin-left: 4px; }
+.colix { color: var(--mint); font-size: 10px; margin-left: 4px; }
+.lockb { display: inline-flex; align-items: center; gap: 3px; color: var(--coral); font-size: 11px; margin-right: 5px;
+  :global(.ms-i) { font-size: 13px; } }
+
+// documents
+.docsStack { display: flex; flex-direction: column; gap: 16px; }
+.docsHead { margin-bottom: 8px; }
+.dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.docCol { flex: 1 1 0; min-width: 320px; }
+.docList { max-height: 640px; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.doc { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-family: var(--mono); font-size: 12px; line-height: 1.6; background: var(--panel2); white-space: pre-wrap; word-break: break-word; margin: 0; transition: background .3s;
+  .docList & { font-size: 11.5px; line-height: 1.45; padding: 7px 10px; }
+  &:global(.hl-lock) { box-shadow: inset 3px 0 0 var(--coral); } }
+.jK { color: var(--lilac); } .jS { color: var(--mint); } .jN { color: var(--gold); } .jB { color: var(--sky); }
+
+// keys
+.kvCard { max-width: 920px; }
+.kvPtr { display: inline-flex; align-items: center; color: var(--c, var(--lilac)); margin-right: 6px; vertical-align: middle; }
+.wrapCell { white-space: normal !important; word-break: break-word; }
+
+// graph
+.graph { max-width: 880px; margin: 0 auto;
+  svg { width: 100%; height: auto; display: block; } }
+.gnode { transform-origin: var(--o);
+  text { font-family: var(--sans); font-size: 13px; fill: var(--ink); pointer-events: none; } }
+.gedge text { font-family: var(--mono); font-size: 10.5px; fill: var(--faint); }
+.gedge .hot { fill: var(--c); font-weight: 600; }
+.lockedLabel { fill: var(--coral); font-size: 11px; }
+.graphLegend { padding: 0 4px; }
+.swPerson { background: var(--panel2); border: 1.5px solid var(--lilac); border-radius: 50% !important; }
+.swProduct { background: var(--panel2); border: 1.5px solid var(--mint); }
+.animFlow { stroke-dasharray: 7 5; animation: flow .6s linear infinite; }
+@keyframes flow { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }

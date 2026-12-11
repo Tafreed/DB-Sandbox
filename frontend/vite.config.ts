@@ -8,6 +8,7 @@ const define = { 'process.env.FENGARICONF': 'undefined' }
 export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode === 'single' ? [viteSingleFile()] : [])],
   define,
+  css: { modules: { localsConvention: 'camelCaseOnly' }, preprocessorOptions: { scss: { api: 'modern-compiler' } } },
   optimizeDeps: { entries: ['index.html'], esbuildOptions: { define } },
   build: { outDir: mode === 'single' ? 'dist-single' : 'dist', chunkSizeWarningLimit: 4000 },
 }))

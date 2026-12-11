@@ -142,8 +142,7 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 None.
 
 ## Next
-1. **(Claude: republish the artifact)** to include the latest narration fixes and the tutor removal in the hosted single-file preview.
-2. **Parked in `docs/BACKLOG.md`:** backend live test suite, query-language video series, replication and sharding labs, phase 2 and 3 engines.
+Nothing is in progress or queued. Everything not built yet is in `docs/BACKLOG.md` (updated 2026-12-11): phase 2 and 3 engines, replication and sharding labs, the query-language videos, the AI tutor (removed), the backend test suite, smaller extras, and two open decisions for the user. Only start those when the user asks.
 
 ## Gotchas learned so far
 - **Styling:** SCSS modules only (see AGENTS.md). No inline `style={{}}` except data values passed through `cssVars()`.

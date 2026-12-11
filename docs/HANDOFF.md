@@ -18,6 +18,14 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (later):**
+  - Reworked the Sandbox layout (user: "too cluttered, give the visualizer more room"):
+    - The database view is now a full-width stage on top.
+    - The editor and a tabbed output (Plain words | Plan | Result) sit side by side underneath.
+    - Examples and Recent open as a compact drawer, closed by default.
+    - Stage tables size to their content (`.stage .tgrid` is a flex wrap), so none is clipped.
+  - Files: `frontend/src/screens/Sandbox.tsx` and `frontend/src/styles.css` (rules at the end of the file).
+  - Checked at 1440 and 1024 px.
 - **2026-12-11 · Claude:**
   - Checked Gemini's 3 commits: type-check, single-file build and mock mode all pass.
   - Republished the artifact (version `1796972243-94ea`).

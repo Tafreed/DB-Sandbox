@@ -304,7 +304,7 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border: 1px s
 /* sandbox: full-width stage over a console dock */
 .sbx { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .stage .stage-body { padding: 16px 18px 18px; }
-.stage .tgrid { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.stage .tgrid { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 44px; row-gap: 20px; }
 .stage .tgrid > .tcard { flex: 1 1 0; min-width: max-content; }
 .stage .tscroll { max-height: 380px; }
 .console { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }

@@ -18,6 +18,13 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (link connectors):**
+  - Replaced Gemini's animated Bezier link arrows in `frontend/src/views/DataView.tsx` with standard elbow connectors:
+    - Right-angled lines with rounded corners. They start and end on card edges, and each one gets its own lane in the gap between tables (in a side lane when the tables are stacked).
+    - Static, with a dot at the source and an arrowhead at the target.
+  - Tables are ordered so an FK table sits between the tables it references (`orderForLinks`).
+  - The stage gap between tables is now 44 px.
+  - Removed decorative links: index-jump loops, MongoDB document links (Mongo has no FKs), and Redis key-to-key arcs.
 - **2026-12-11 · Claude (later):**
   - Reworked the Sandbox layout (user: "too cluttered, give the visualizer more room"):
     - The database view is now a full-width stage on top.

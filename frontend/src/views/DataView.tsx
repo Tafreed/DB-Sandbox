@@ -43,33 +43,38 @@ const LockBadge = ({ hl, target, id }: { hl: Hl; target: string; id: any }) => {
   return h?.kind === 'lock' ? <span className="lockb"><Icon n="lock" />{h.by}</span> : null
 }
 
-function buildCurve(stage: DOMRect, a: DOMRect, b: DOMRect): { d: string; mx: number; my: number } | null {
-  if (a.width === 0 || a.height === 0 || b.width === 0 || b.height === 0) return null
+/** Right-angled connector with small rounded corners: source edge → gutter → target edge. */
+function elbowPath(p: [number, number][], r = 6) {
+  const [p0, p1, p2, p3] = p
+  const dy = p2[1] - p1[1]
+  if (Math.abs(dy) < 1) return `M ${p0[0]} ${p0[1]} H ${p3[0]}`
+  const rr = Math.max(0, Math.min(r, Math.abs(dy) / 2, Math.abs(p1[0] - p0[0]), Math.abs(p3[0] - p2[0])))
+  const sx1 = Math.sign(p1[0] - p0[0]) || 1, sy = Math.sign(dy), sx2 = Math.sign(p3[0] - p2[0]) || 1
+  return `M ${p0[0]} ${p0[1]} H ${p1[0] - sx1 * rr} Q ${p1[0]} ${p1[1]} ${p1[0]} ${p1[1] + sy * rr} V ${p2[1] - sy * rr} Q ${p2[0]} ${p2[1]} ${p2[0] + sx2 * rr} ${p2[1]} H ${p3[0]}`
+}
+
+/**
+ * Plan a connector between two elements. `ca`/`cb` are their cards (table or
+ * document box): the vertical leg runs in the gap between the cards, or in a
+ * bus just right of them when they share a column.
+ */
+function planRoute(stage: DOMRect, a: DOMRect, b: DOMRect, ca: DOMRect, cb: DOMRect) {
+  const X = (v: number) => v - stage.left
   const ay = a.top + a.height / 2 - stage.top
   const by = b.top + b.height / 2 - stage.top
+  // Lines start and end on the card edges, so only the gap between cards carries them.
+  if (ca.right <= cb.left + 4) return { key: `r${Math.round(X(ca.right))}`, ay, by, x1: X(ca.right), x2: X(cb.left), gx: (X(ca.right) + X(cb.left)) / 2, dir: 1 }
+  if (cb.right <= ca.left + 4) return { key: `l${Math.round(X(cb.right))}`, ay, by, x1: X(ca.left), x2: X(cb.right), gx: (X(cb.right) + X(ca.left)) / 2, dir: -1 }
+  return { key: `b${Math.round(Math.max(X(ca.right), X(cb.right)))}`, ay, by, x1: X(ca.right), x2: X(cb.right), gx: Math.max(X(ca.right), X(cb.right)) + 16, dir: 0 }
+}
 
-  // Horizontal link when elements sit in different columns
-  if (a.right <= b.left + 16) {
-    const x1 = a.right - stage.left - 2
-    const x2 = b.left - stage.left - 3
-    const span = Math.max(36, (x2 - x1) * 0.48)
-    const d = `M ${x1} ${ay} C ${x1 + span} ${ay}, ${x2 - span} ${by}, ${x2} ${by}`
-    return { d, mx: (x1 + x2) / 2, my: (ay + by) / 2 - 6 }
-  }
-  if (b.right <= a.left + 16) {
-    const x1 = a.left - stage.left + 2
-    const x2 = b.right - stage.left + 3
-    const span = Math.max(36, (x1 - x2) * 0.48)
-    const d = `M ${x1} ${ay} C ${x1 - span} ${ay}, ${x2 + span} ${by}, ${x2} ${by}`
-    return { d, mx: (x1 + x2) / 2, my: (ay + by) / 2 - 6 }
-  }
-
-  // Same-column / vertical arc along the right edge (e.g. index badge → row, or stacked tables/keys)
-  const x1 = a.right - stage.left - 6
-  const x2 = b.right - stage.left - 4
-  const bow = Math.max(x1, x2) + 26 + Math.min(28, Math.abs(by - ay) * 0.14)
-  const d = `M ${x1} ${ay} C ${bow} ${ay}, ${bow} ${by}, ${x2} ${by}`
-  return { d, mx: bow - 4, my: (ay + by) / 2 }
+/** True when the element is scrolled out of view inside its table or list. */
+function hiddenByScroll(el: HTMLElement) {
+  const sc = el.closest('.tscroll') as HTMLElement | null
+  if (!sc) return false
+  const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect()
+  const mid = r.top + r.height / 2
+  return mid < s.top + 24 || mid > s.bottom - 4
 }
 
 function ArrowOverlay({
@@ -90,21 +95,26 @@ function ArrowOverlay({
       return
     }
     const stageBox = stageEl.getBoundingClientRect()
-    const next: DrawnArrow[] = []
+    const card = (el: HTMLElement) => ((el.closest('.tcard') as HTMLElement | null) ?? el).getBoundingClientRect()
+    const planned: { sp: LinkSpec; r: ReturnType<typeof planRoute> }[] = []
     for (const sp of specs) {
       const fromEl = stageEl.querySelector(sp.fromSel) as HTMLElement | null
       const toEl = stageEl.querySelector(sp.toSel) as HTMLElement | null
-      if (!fromEl || !toEl) continue
-      const curve = buildCurve(stageBox, fromEl.getBoundingClientRect(), toEl.getBoundingClientRect())
-      if (!curve) continue
-      next.push({
-        id: sp.id,
-        d: curve.d,
-        tone: sp.tone,
-        dashed: sp.dashed,
-        label: sp.label,
-        mx: curve.mx,
-        my: curve.my,
+      if (!fromEl || !toEl || hiddenByScroll(fromEl) || hiddenByScroll(toEl)) continue
+      const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect()
+      if (!a.width || !b.width) continue
+      planned.push({ sp, r: planRoute(stageBox, a, b, card(fromEl), card(toEl)) })
+    }
+    // Give every connector sharing a gutter its own lane, ordered by height so lines don't cross.
+    const groups = new Map<string, typeof planned>()
+    planned.forEach(p => groups.set(p.r.key, [...(groups.get(p.r.key) ?? []), p]))
+    const next: DrawnArrow[] = []
+    for (const list of groups.values()) {
+      list.sort((u, v) => Math.min(u.r.ay, u.r.by) - Math.min(v.r.ay, v.r.by))
+      list.forEach(({ sp, r }, i) => {
+        const gap = r.dir === 0 ? 7 : 6
+        const gx = r.dir === 0 ? r.gx + i * gap : r.gx + (i - (list.length - 1) / 2) * gap
+        next.push({ id: sp.id, d: elbowPath([[r.x1, r.ay], [gx, r.ay], [gx, r.by], [r.x2, r.by]]), tone: sp.tone, dashed: sp.dashed, label: sp.label, mx: gx, my: (r.ay + r.by) / 2 })
       })
     }
     setArrows(next)
@@ -141,40 +151,50 @@ function ArrowOverlay({
             key={tone}
             id={`arr-${uid}-${tone}`}
             viewBox="0 0 10 10"
-            refX="8.5"
+            refX="9"
             refY="5"
-            markerWidth="6.5"
-            markerHeight="6.5"
+            markerWidth="5.5"
+            markerHeight="5.5"
             orient="auto"
           >
             <path d="M 0 1 L 10 5 L 0 9 z" fill={TONE_VAR[tone]} />
+          </marker>
+        ))}
+        {(Object.keys(TONE_VAR) as Tone[]).map(tone => (
+          <marker key={'d' + tone} id={`dot-${uid}-${tone}`} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5">
+            <circle cx="5" cy="5" r="4" fill={TONE_VAR[tone]} />
           </marker>
         ))}
       </defs>
       {arrows.map(a => {
         const stroke = TONE_VAR[a.tone]
         return (
-          <g key={a.id}>
-            <path
-              d={a.d}
-              fill="none"
-              stroke={stroke}
-              strokeOpacity={0.26}
-              strokeWidth={3.5}
-            />
-            <path
-              d={a.d}
-              fill="none"
-              stroke={stroke}
-              strokeWidth={1.9}
-              className="link-flow"
-              markerEnd={`url(#arr-${uid}-${a.tone})`}
-            />
-          </g>
+          <path
+            key={a.id}
+            d={a.d}
+            fill="none"
+            stroke={stroke}
+            strokeWidth={1.5}
+            strokeLinejoin="round"
+            strokeDasharray={a.dashed ? '4 3' : undefined}
+            markerStart={`url(#dot-${uid}-${a.tone})`}
+            markerEnd={`url(#arr-${uid}-${a.tone})`}
+          />
         )
       })}
     </svg>
   )
+}
+
+/** Put each table that has foreign keys between the tables it references, so every link crosses one gap. */
+function orderForLinks(tables: TableData[]): TableData[] {
+  const byName = new Map(tables.map(t => [t.name, t]))
+  const hub = [...tables].sort((a, b) => b.columns.filter(c => c.fk).length - a.columns.filter(c => c.fk).length)[0]
+  const refs = [...new Set(hub?.columns.filter(c => c.fk).map(c => c.fk!.split('.')[0]) ?? [])].filter(n => byName.has(n) && n !== hub.name)
+  if (!hub || refs.length === 0) return tables
+  const left = refs.slice(0, Math.ceil(refs.length / 2)), right = refs.slice(Math.ceil(refs.length / 2))
+  const placed = new Set([...left, hub.name, ...right])
+  return [...left.map(n => byName.get(n)!), hub, ...right.map(n => byName.get(n)!), ...tables.filter(t => !placed.has(t.name))]
 }
 
 export function DataView({ data, hlOverride, compact }: { data: EngineData | undefined; hlOverride?: Hl; compact?: boolean }) {
@@ -220,7 +240,7 @@ export function Tables({
   const validPick = multiTableActive
     ? '__all__'
     : (pick === '__all__' || tables.some(t => t.name === pick) ? pick : (defaultSingle ? tables[0].name : '__all__'))
-  const shown = validPick === '__all__' ? tables : tables.filter(t => t.name === validPick)
+  const shown = validPick === '__all__' ? orderForLinks(tables) : tables.filter(t => t.name === validPick)
 
   const countTouches = (tName: string) => {
     const pfx = tName + '|'
@@ -255,7 +275,7 @@ export function Tables({
           const tone = srcHl.kind !== 'scan' ? toneForKind(srcHl.kind) : toneForKind(dstHl.kind)
           specs.push({
             id: `fk-${t.name}-${rowId}-${c.name}-${refTbl}-${refVal}`,
-            fromSel: `[data-cell="${CSS.escape(`${t.name}|${rowId}|${c.name}`)}"]`,
+            fromSel: `[data-row="${CSS.escape(`${t.name}|${rowId}`)}"]`,
             toSel: `[data-row="${CSS.escape(`${refTbl}|${refVal}`)}"]`,
             tone,
           })
@@ -265,29 +285,6 @@ export function Tables({
       }
     }
 
-    // 2. Index Scan → matched row jump arrows
-    for (const st of steps) {
-      const m = st.label.match(/^Index (?:Only )?Scan using (\S+) on (\w+)/)
-      if (!m) continue
-      const [, idxName, tblName] = m
-      const tbl = shown.find(x => x.name === tblName)
-      if (!tbl) continue
-      const pk = tbl.columns.find(c => c.pk)?.name ?? tbl.columns[0]?.name
-      let added = 0
-      for (const r of tbl.rows) {
-        const rowId = r[pk]
-        const h = hl[hlKey(tblName, rowId)]
-        if (!h || h.kind === 'scan') continue
-        specs.push({
-          id: `idx-${tblName}-${idxName}-${rowId}`,
-          fromSel: `[data-idx="${CSS.escape(`${tblName}|${idxName}`)}"]`,
-          toSel: `[data-row="${CSS.escape(`${tblName}|${rowId}`)}"]`,
-          tone: 'lilac',
-          dashed: true,
-        })
-        if (++added >= 5) break
-      }
-    }
     return specs
   }, [shown, hl, steps])
 
@@ -418,51 +415,7 @@ function Docs({
 
   const linkSpecs = useMemo<LinkSpec[]>(() => {
     const specs: LinkSpec[] = []
-    // 1. IXSCAN index pill → matched documents
-    for (const st of steps) {
-      const m = st.label.match(/^IXSCAN (\S+)/)
-      if (!m) continue
-      const idxName = m[1]
-      for (const c of shown) {
-        if (!c.indexes.some(ix => `${ix}_1` === idxName || ix === idxName)) continue
-        let count = 0
-        for (const d of c.docs) {
-          const h = hl[hlKey(c.name, d._id)]
-          if (!h || h.kind === 'scan') continue
-          specs.push({
-            id: `m-ix-${c.name}-${idxName}-${d._id}`,
-            fromSel: `[data-doc-idx="${CSS.escape(`${c.name}|${idxName}`)}"]`,
-            toSel: `[data-doc="${CSS.escape(`${c.name}|${d._id}`)}"]`,
-            tone: 'lilac',
-            dashed: true,
-          })
-          if (++count >= 6) break
-        }
-      }
-    }
-
-    // 2. Cross-collection SKU links (orders.items[].sku → products.sku) when an order or product is touched
-    const ordersColl = shown.find(c => c.name === 'orders')
-    const prodsColl = shown.find(c => c.name === 'products')
-    if (ordersColl && prodsColl) {
-      const prodBySku = new Map<string, any>(prodsColl.docs.filter(p => p.sku).map(p => [String(p.sku), p]))
-      for (const ord of ordersColl.docs) {
-        const oh = hl[hlKey('orders', ord._id)]
-        if (!oh || oh.kind === 'scan' || !Array.isArray(ord.items)) continue
-        for (const it of ord.items) {
-          const targetProd = it?.sku ? prodBySku.get(String(it.sku)) : null
-          if (!targetProd) continue
-          specs.push({
-            id: `m-sku-${ord._id}-${targetProd._id}`,
-            fromSel: `[data-doc="${CSS.escape(`orders|${ord._id}`)}"]`,
-            toSel: `[data-doc="${CSS.escape(`products|${targetProd._id}`)}"]`,
-            tone: toneForKind(oh.kind),
-          })
-          if (specs.length >= 12) break
-        }
-        if (specs.length >= 12) break
-      }
-    }
+    // MongoDB has no foreign keys (orders only store a sku string), so no connectors are drawn between documents.
     return specs
   }, [shown, hl, steps])
 
@@ -520,37 +473,8 @@ function Docs({
 
 function Kv({ data, hl }: { data: Extract<EngineData, { kind: 'kv' }>; hl: Hl }) {
   const stageRef = useRef<HTMLDivElement>(null)
-  const seqRef = useRef<string[]>([])
-
-  // Track ordered sequence of non-scan touched keys so multi-command / Lua runs draw flow arrows from key to key
-  const activeNonScan = useMemo(
-    () => data.keys.map(k => k.key).filter(k => hl[hlKey('kv', k)] && hl[hlKey('kv', k)].kind !== 'scan'),
-    [data.keys, hl]
-  )
-  if (Object.keys(hl).length === 0) {
-    seqRef.current = []
-  } else {
-    for (const k of activeNonScan) {
-      if (!seqRef.current.includes(k)) seqRef.current.push(k)
-    }
-    seqRef.current = seqRef.current.filter(k => activeNonScan.includes(k))
-  }
-
-  const linkSpecs = useMemo<LinkSpec[]>(() => {
-    const seq = seqRef.current
-    const specs: LinkSpec[] = []
-    for (let i = 0; i + 1 < seq.length && specs.length < 6; i++) {
-      const a = seq[i], b = seq[i + 1]
-      const h = hl[hlKey('kv', b)]
-      specs.push({
-        id: `kv-seq-${a}-${b}`,
-        fromSel: `[data-kv="${CSS.escape(a)}"]`,
-        toSel: `[data-kv="${CSS.escape(b)}"]`,
-        tone: toneForKind(h?.kind),
-      })
-    }
-    return specs
-  }, [activeNonScan, hl])
+  // Keys in Redis aren't related to each other, so there are no connectors here: highlights show what each command touched.
+  const linkSpecs = useMemo<LinkSpec[]>(() => [], [])
 
   if (!data.keys.length) return <div className="empty">The keyspace is empty. Try <span className="mono">SET greeting hello</span></div>
   const show = (k: any) => k.type === 'hash' ? Object.entries(k.value).map(([a, b]) => `${a}=${b}`).join('  ') : k.type === 'zset' ? Object.entries(k.value).sort((a: any, b: any) => b[1] - a[1]).map(([a, b]) => `${a}:${b}`).join('  ') : Array.isArray(k.value) ? `[${k.value.join(', ')}]` : String(k.value)

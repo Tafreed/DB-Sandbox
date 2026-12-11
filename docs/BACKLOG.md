@@ -47,7 +47,3 @@ Six of the ten types in the Learn tab still show "coming". Their preview text an
 - **Schema designer:** draw tables and relationships, and get the DDL.
 - **Query history:** bookmarks and named queries, on top of the existing Recent list.
 - **Mobile:** the auto-collapse sidebar setting only applies on desktop widths; small screens keep the top bar.
-
-## Open decisions for the user
-- **Release to `master`:** all work is on `develop`. Pushing to `master` directly isn't allowed, so release with a pull request from `develop`.
-- **`backup/pre-msg-rewrite` branch:** a local backup from the commit-message rewrite; keep it or delete it.

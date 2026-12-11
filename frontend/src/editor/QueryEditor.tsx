@@ -19,7 +19,6 @@ interface Props {
 }
 
 export function QueryEditor({ lang, value, onChange, onRun, validate, height = 180, readOnly, path }: Props) {
-  const theme = useStore(s => s.theme)
   const palette = useStore(s => s.palette)
   const ed = useRef<Parameters<OnMount>[0] | null>(null)
   const runRef = useRef(onRun)
@@ -73,7 +72,7 @@ export function QueryEditor({ lang, value, onChange, onRun, validate, height = 1
       language={lang}
       path={path}
       value={value}
-      theme={theme === 'dark' ? `dbs-dark-${palette}` : 'dbs-light'}
+      theme={`dbs-${palette}`}
       onChange={v => onChange(v ?? '')}
       onMount={onMount}
       options={{

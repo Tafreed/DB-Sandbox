@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import { useStore, type Palette, type Screen } from './store'
+import { useEffect, useState } from 'react'
+import { useStore, type Screen } from './store'
 import { applyPalette, monaco } from './editor/monaco'
 import { BACKEND_MODE, IS_LIVE } from './data/api'
 import { API_URL } from './data/live'
-import { Icon, cx, cssVars } from './ui'
+import { Icon, cx } from './ui'
 import s from './App.module.scss'
 import { Sandbox, SandboxTop } from './screens/Sandbox'
 import { Concurrency } from './screens/Concurrency'
@@ -15,6 +15,7 @@ import { Cdc } from './screens/Cdc'
 import { Challenges } from './screens/Challenges'
 import { Compare } from './screens/Compare'
 import { Learn } from './screens/Learn'
+import { Settings } from './screens/Settings'
 
 const NAV: { group: string; items: [Screen, string, string, string][] }[] = [
   { group: 'Learn', items: [['learn', 'Learn', 'play_circle', 'Videos and example queries for every database type and query language']] },
@@ -31,59 +32,19 @@ const NAV: { group: string; items: [Screen, string, string, string][] }[] = [
   },
   { group: 'Practice', items: [['challenges', 'Challenges', 'school', 'Auto-checked tasks with hints'], ['compare', 'Compare engines', 'compare_arrows', 'The same question on four databases']] },
 ]
-const all = NAV.flatMap(g => g.items)
+const SETTINGS: [Screen, string, string, string] = ['settings', 'Settings', 'settings', 'Choose how DB Sandbox looks']
+const all = [...NAV.flatMap(g => g.items), SETTINGS]
 // The in-browser SQL/Mongo/Cypher engines compile code with new Function. Some
 // hosts forbid that; say so instead of failing quietly.
 const evalOk = (() => { try { return new Function('return 1')() === 1 } catch { return false } })()
-const PALETTES: { id: Palette; name: string; note: string; sw: string[] }[] = [
-  { id: 'violet', name: 'Violet night', note: 'The video look: deep plum, lilac', sw: ['#1b0d25', '#a76aff', '#c19bff', '#49c5aa', '#ff735c'] },
-  { id: 'midnight', name: 'Midnight', note: 'Navy and electric blue', sw: ['#0e1a30', '#4c8dff', '#8fb8ff', '#38d1b0', '#ff7b6b'] },
-  { id: 'graphite', name: 'Graphite', note: 'Neutral charcoal, amber accent', sw: ['#17171a', '#e0981a', '#f5b544', '#4cc38a', '#ff6b5b'] },
-  { id: 'forest', name: 'Forest terminal', note: 'Deep green, mint accent', sw: ['#0c2218', '#1fbf86', '#6ee7b7', '#5eead4', '#ff7a66'] },
-  { id: 'ember', name: 'Ember', note: 'Warm brown-black, orange', sw: ['#23120c', '#ff7a45', '#ffb38a', '#59c9a5', '#ff5f6d'] },
-  { id: 'polar', name: 'Polar', note: 'Soft slate, frosty blue', sw: ['#262c37', '#5e81ac', '#88c0d0', '#a3be8c', '#d0707a'] },
-]
-
-function PalettePicker({ collapsed }: { collapsed: boolean }) {
-  const { palette, setPalette, theme } = useStore()
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const f = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', f)
-    return () => document.removeEventListener('mousedown', f)
-  }, [])
-  const cur = PALETTES.find(p => p.id === palette) ?? PALETTES[0]
-  return (
-    <div className={s.palWrap} ref={ref}>
-      <button className={cx('ghost', s.footBtn)} onClick={() => setOpen(o => !o)} title="Color palette" aria-expanded={open}>
-        <Icon n="palette" /><span className={s.navL}>{cur.name}</span>
-      </button>
-      {open && (
-        <div className={s.palPop} role="listbox" aria-label="Color palette">
-          {theme === 'light' && <div className={s.palHint}>Palettes apply to the dark theme.</div>}
-          {PALETTES.map(p => (
-            <button key={p.id} role="option" aria-selected={p.id === palette} className={cx(s.palItem, p.id === palette && 'on')} onClick={() => setPalette(p.id)}>
-              <span className={s.palSw}>{p.sw.map(c => <i key={c} style={cssVars({ '--sw': c })} />)}</span>
-              <span className={s.palText}><b>{p.name}</b><small>{p.note}</small></span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 const loadCollapsed = () => { try { return localStorage.getItem('dbs-side') === 'collapsed' } catch { return false } }
 
 export function App() {
-  const { screen, setScreen, theme, toggleTheme, palette } = useStore()
+  const { screen, setScreen, palette } = useStore()
   const [collapsed, setCollapsed] = useState(loadCollapsed)
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    const name = applyPalette(palette) // re-read the CSS variables for the editor theme
-    monaco.editor.setTheme(theme === 'dark' ? name : 'dbs-light')
-  }, [theme, palette])
+    monaco.editor.setTheme(applyPalette(palette)) // sets data-theme/data-palette, then rebuilds the editor theme from the CSS variables
+  }, [palette])
   useEffect(() => { try { localStorage.setItem('dbs-side', collapsed ? 'collapsed' : 'open') } catch {} }, [collapsed])
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 'b' && !(e.target as HTMLElement)?.closest?.('.monaco-editor')) { e.preventDefault(); setCollapsed(c => !c) } }
@@ -114,8 +75,9 @@ export function App() {
         ))}
         <div className={s.sideFoot}>
           <span className="badge" title={IS_LIVE ? `Queries run on real engines through the API at ${API_URL}.` : 'All engines run in your browser. The FastAPI backend replaces this later.'}><span className="dot" /><span className={s.navL}>{BACKEND_MODE === 'mock' ? 'mock backend' : 'live backend'}</span></span>
-          <PalettePicker collapsed={collapsed} />
-          <button className={cx('ghost', s.footBtn)} onClick={toggleTheme} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}><Icon n={theme === 'dark' ? 'light_mode' : 'dark_mode'} /><span className={s.navL}>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span></button>
+          <button className={cx(s.nav, screen === 'settings' && 'on')} onClick={() => setScreen('settings')} aria-current={screen === 'settings' ? 'page' : undefined} title={collapsed ? 'Settings' : undefined} aria-label="Settings">
+            <Icon n="settings" /><span className={s.navL}>Settings</span>
+          </button>
         </div>
       </nav>
       <button className={s.sideHandle} onClick={() => setCollapsed(c => !c)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (⌘/Ctrl B)`}>
@@ -130,7 +92,7 @@ export function App() {
             </div>
             <span className="grow" />
             {screen === 'sandbox' && <SandboxTop />}
-            {!['sandbox', 'challenges', 'compare', 'learn'].includes(screen) && <span className="badge"><span className="dot mint" />PostgreSQL</span>}
+            {!['sandbox', 'challenges', 'compare', 'learn', 'settings'].includes(screen) && <span className="badge"><span className="dot mint" />PostgreSQL</span>}
           </div>
         </header>
         <div className={s.content}>
@@ -146,6 +108,7 @@ export function App() {
             {screen === 'cdc' && <Cdc />}
             {screen === 'challenges' && <Challenges />}
             {screen === 'compare' && <Compare />}
+            {screen === 'settings' && <Settings />}
           </div>
         </div>
       </main>

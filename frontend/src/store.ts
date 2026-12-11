@@ -1,8 +1,9 @@
 import { create } from 'zustand'
 import type { EngineData, EngineId, ExecEvent, HlKind, Preset } from './types'
 import { IS_LIVE, SANDBOX_ENGINES, api, type Health } from './data/api'
+import { initialThemeId, themeInfo, type ThemeId, type ThemeMode } from './themes'
 
-export type Screen = 'learn' | 'sandbox' | 'concurrency' | 'isolation' | 'index' | 'mvcc' | 'durability' | 'cdc' | 'challenges' | 'compare'
+export type Screen = 'learn' | 'sandbox' | 'concurrency' | 'isolation' | 'index' | 'mvcc' | 'durability' | 'cdc' | 'challenges' | 'compare' | 'settings'
 export interface Step { label: string; ms: number; detail?: string; state: 'cur' | 'done' }
 export interface Metrics { total: number; examined: number; out: number; locks: string; note?: string }
 export interface HistoryItem { engine: EngineId; query: string; ms: number; ok: boolean; at: number }
@@ -10,9 +11,11 @@ export interface HistoryItem { engine: EngineId; query: string; ms: number; ok: 
 interface State {
   screen: Screen
   engine: EngineId
-  theme: 'dark' | 'light'
-  palette: Palette
-  setPalette(p: Palette): void
+  /** Light or dark, from the chosen theme. */
+  theme: ThemeMode
+  /** The chosen color theme (themes.ts). */
+  palette: ThemeId
+  setPalette(p: ThemeId): void
   dataset: Record<EngineId, 'seeded' | 'empty'>
   views: Partial<Record<EngineId, EngineData>>
   presets: Partial<Record<EngineId, Preset[]>>
@@ -32,7 +35,6 @@ interface State {
   runId: number
   setScreen(s: Screen): void
   setEngine(e: EngineId): void
-  toggleTheme(): void
   setSpeed(n: number): void
   setQuery(e: EngineId, q: string): void
   refresh(e?: EngineId): Promise<void>
@@ -46,16 +48,14 @@ interface State {
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 export const hlKey = (target: string, id: string | number) => `${target}|${id}`
 
-export type Palette = 'violet' | 'midnight' | 'graphite' | 'forest' | 'ember' | 'polar'
-export const initialPalette = (): Palette => { try { return (localStorage.getItem('dbs-palette') as Palette) || 'violet' } catch { return 'violet' } }
-const initialTheme = (() => { try { return (localStorage.getItem('dbs-theme') as 'dark' | 'light') || 'dark' } catch { return 'dark' } })()
+const startTheme = initialThemeId()
 
 export const useStore = create<State>((set, get) => ({
   screen: 'sandbox',
   engine: 'pg',
-  theme: initialTheme,
-  palette: initialPalette(),
-  setPalette: palette => { try { localStorage.setItem('dbs-palette', palette) } catch {} set({ palette }) },
+  theme: themeInfo(startTheme).mode,
+  palette: startTheme,
+  setPalette: palette => { try { localStorage.setItem('dbs-theme-id', palette) } catch {} set({ palette, theme: themeInfo(palette).mode }) },
   dataset: { pg: 'seeded', mongo: 'seeded', redis: 'seeded', neo: 'seeded' } as any,
   ...api.initial(),
   healthMsg: {},
@@ -63,7 +63,6 @@ export const useStore = create<State>((set, get) => ({
 
   setScreen: screen => set({ screen }),
   setEngine: engine => { if (!get().running) set({ engine, hl: {}, steps: [], result: null, error: null, metrics: null }) },
-  toggleTheme: () => set(s => { const theme = s.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('dbs-theme', theme) } catch {} return { theme } }),
   setSpeed: speed => set({ speed }),
   setQuery: (e, q) => set(s => ({ queries: { ...s.queries, [e]: q } })),
   async refresh(e) {

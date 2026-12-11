@@ -18,6 +18,14 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (themes and settings):**
+  - New Settings page (`frontend/src/screens/Settings.tsx`, opened from the bottom of the sidebar). For now it only has the theme gallery: cards with a live preview, filterable by all, dark or light.
+  - 21 themes in `frontend/src/themes.ts`, each with a light or dark `mode`:
+    - 14 dark: Violet night (default), Midnight, Graphite, Forest terminal, Ember, Nord (id `polar`), Dracula, One Dark, Tokyo Night, Catppuccin Mocha, Gruvbox Dark, Solarized Dark, Monokai, GitHub Dark.
+    - 7 light: Lilac day, GitHub Light, One Light, Solarized Light, Catppuccin Latte, Gruvbox Light, Rosé Pine Dawn.
+  - The separate dark/light toggle and the sidebar palette picker are gone. The theme decides light or dark: store `palette` (a `ThemeId`) and `theme` (its mode), set together by `setPalette`. Saved in localStorage as `dbs-theme-id`; older `dbs-theme`/`dbs-palette` values are migrated on first load.
+  - `applyPalette()` in `editor/monaco.ts` sets `data-palette` and `data-theme` on `<html>`, then builds the editor theme `dbs-<id>` from the CSS variables, so light themes get a light editor too.
+  - To add a theme: add an entry to `THEMES` and a `[data-palette='<id>']` block in `styles/_tokens.scss` that sets the same variables as the others.
 - **2026-12-11 · Claude (remove tutor):**
   - Removed the tutor entirely at the user's request: deleted `backend/app/tutor.py` and its router registration, dropped the `anthropic` dependency (`pyproject.toml`, `uv.lock`), removed `live.tutor` from `frontend/src/data/live.ts`, the Sandbox "Explain this run" button (and `lastEvents`/`lastQuery` in the store), and the Challenges "Explain my query" button and rule-based explainer. Challenges keep hints, check and "Show solution".
   - Updated `AGENTS.md` and `README.md` to match.

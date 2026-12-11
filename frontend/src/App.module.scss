@@ -1,4 +1,4 @@
-// App shell: sidebar, top bar, page area, palette picker, sidebar handle.
+// App shell: sidebar, top bar, page area, sidebar handle.
 
 .app { display: grid; grid-template-columns: 244px minmax(0, 1fr); height: 100%; position: relative; background: linear-gradient(160deg, var(--bg0), var(--bg1) 45%, var(--bg2)); transition: grid-template-columns .2s ease; }
 
@@ -19,23 +19,6 @@
   :global(.ms-i) { color: var(--lilac); }
 }
 .sideFoot { margin-top: auto; padding-top: 18px; display: flex; flex-direction: column; gap: 8px; }
-.footBtn { justify-content: flex-start; width: 100%; }
-
-// palette picker
-.palWrap { position: relative; }
-.palPop { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 60; width: 248px; background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; box-shadow: var(--shadow), var(--glow); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
-.palHint { font-size: 12px; padding: 4px 8px 6px; color: var(--faint); }
-.palItem { justify-content: flex-start; gap: 10px; background: transparent; border-color: transparent; padding: 7px 9px; width: 100%;
-  &:hover { background: var(--panel2); }
-  &:global(.on) { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 14%, transparent); }
-}
-.palText { text-align: left;
-  b { font-size: 13px; display: block; }
-  small { font-size: 11.5px; color: var(--faint); }
-}
-.palSw { display: inline-flex; border-radius: 6px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.12); flex: none;
-  i { width: 12px; height: 18px; display: block; background: var(--sw); }
-}
 
 // collapsed sidebar
 .collapsed { grid-template-columns: 68px minmax(0, 1fr);
@@ -47,8 +30,6 @@
   .nav { width: 46px; height: 42px; justify-content: center; padding: 0; }
   .sideFoot { align-items: center; }
   .sideFoot :global(.badge) { padding: 6px; }
-  .footBtn { width: 46px; justify-content: center; padding: 6px 0; }
-  .palPop { left: 52px; bottom: 0; }
   .sideHandle { left: 64px; }
 }
 

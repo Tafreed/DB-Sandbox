@@ -19,7 +19,8 @@ frontend/   React 18 + Vite + TypeScript. The whole UI. Runs with no backend by 
   src/store.ts            zustand store; replay() animates an ExecEvent[] step by step
   src/exec/               ExecPanel (plan steps + metrics), PlainWords + narrate.ts (plain-language narration)
   src/editor/             Monaco (bundled locally, no CDN), intellisense.ts (completions/hover/signatures for SQL, Mongo, Redis+Lua, Cypher)
-  src/screens/            Learn, Sandbox, Concurrency, Isolation, IndexLab, Mvcc, Durability, Cdc, Challenges, Compare
+  src/screens/            Learn, Sandbox, Concurrency, Isolation, IndexLab, Mvcc, Durability, Cdc, Challenges, Compare, Settings (themes)
+  src/themes.ts           The color themes (id, name, light/dark mode); their CSS variables are in src/styles/_tokens.scss
   src/learn/content.ts    Learn tab: 10 database types + 10 query languages with examples (also the source for future videos)
   public/videos/types/    Clips cut from the database-types video (one per type + intro + "how to choose")
 backend/    FastAPI + uv (Python 3.12). Real engines.

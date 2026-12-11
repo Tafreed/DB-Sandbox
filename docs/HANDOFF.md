@@ -18,6 +18,10 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (sidebar logo and auto-collapse):**
+  - The sidebar logo is now the Data dune icon (`<img src="favicon.svg">`, relative like the videos).
+  - New setting in Settings → Sidebar: "Auto-collapse sidebar" (store `sideAuto` / `setSideAuto`, localStorage `dbs-side-auto`). When on, the grid keeps a 68 px icon rail and the full sidebar opens over the page while you hover it or tab into it, then closes; the collapse button, edge handle and ⌘/Ctrl B are hidden or ignored. When off, manual collapse works as before (`dbs-side`). Desktop only (the auto rules are inside `@media (min-width: 761px)`).
+  - Testing tip: in a background browser pane, CSS transitions don't advance, so `getBoundingClientRect()` can show a stale width. Check the computed style or a screenshot instead.
 - **2026-12-11 · Claude (app icon):**
   - The app icon is "Data dune": a sand dune built from data cells, with the top grain (mint) lifted off because it's being queried. The user picked it from 19 concepts; the others were deleted on purpose.
   - Files: `frontend/public/favicon.svg` (the source, linked in `index.html`) and `frontend/public/apple-touch-icon.png` (180 px, square corners because iOS rounds them). Both are linked with relative paths like the videos, so they work in dev, `dist/` and the single-file artifact. Upload both with `index.html` when republishing.

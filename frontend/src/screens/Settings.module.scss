@@ -1,5 +1,5 @@
 // Settings: theme gallery with a small preview of each theme.
-.page { max-width: 1180px; }
+.page { max-width: 1180px; display: flex; flex-direction: column; gap: 20px; }
 .intro { margin: 0 0 18px; font-size: 14px; b { color: var(--ink); font-weight: 600; } }
 .group + .group { margin-top: 26px; }
 .groupH { display: flex; align-items: center; gap: 7px; margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-family: var(--mono); }
@@ -27,3 +27,13 @@
 .meta { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; }
 .name { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink); }
 .note { font-size: 12px; color: var(--faint); }
+
+// a setting row with an on/off switch
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.settingText { display: flex; flex-direction: column; gap: 3px; b { font-size: 14.5px; font-weight: 600; } }
+.settingNote { font-size: 13px; color: var(--muted); max-width: 640px; }
+.switch { flex: none; position: relative; width: 46px; height: 26px; padding: 0; border-radius: 999px; background: var(--panel3); border: 1px solid var(--line2); transition: background .15s, border-color .15s;
+  &:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; } }
+.knob { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--faint); transition: transform .15s ease, background .15s; }
+.switchOn { background: color-mix(in srgb, var(--violet) 55%, transparent); border-color: var(--violet);
+  .knob { transform: translateX(20px); background: var(--ink); } }

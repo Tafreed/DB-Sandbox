@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore, type Screen } from './store'
 import { applyPalette, monaco } from './editor/monaco'
 import { BACKEND_MODE, IS_LIVE } from './data/api'
@@ -32,7 +32,7 @@ const NAV: { group: string; items: [Screen, string, string, string][] }[] = [
   },
   { group: 'Practice', items: [['challenges', 'Challenges', 'school', 'Auto-checked tasks with hints'], ['compare', 'Compare engines', 'compare_arrows', 'The same question on four databases']] },
 ]
-const SETTINGS: [Screen, string, string, string] = ['settings', 'Settings', 'settings', 'Choose how DB Sandbox looks']
+const SETTINGS: [Screen, string, string, string] = ['settings', 'Settings', 'settings', 'Choose how DB Sandbox looks and behaves']
 const all = [...NAV.flatMap(g => g.items), SETTINGS]
 // The in-browser SQL/Mongo/Cypher engines compile code with new Function. Some
 // hosts forbid that; say so instead of failing quietly.
@@ -40,28 +40,39 @@ const evalOk = (() => { try { return new Function('return 1')() === 1 } catch { 
 const loadCollapsed = () => { try { return localStorage.getItem('dbs-side') === 'collapsed' } catch { return false } }
 
 export function App() {
-  const { screen, setScreen, palette } = useStore()
-  const [collapsed, setCollapsed] = useState(loadCollapsed)
+  const { screen, setScreen, palette, sideAuto } = useStore()
+  const [manualCollapsed, setCollapsed] = useState(loadCollapsed)
+  // Auto-collapse: icons only until you point at (or tab into) the sidebar; it then opens over the page.
+  const [peek, setPeek] = useState(false)
+  const peekTimer = useRef<number>()
+  const peekSoon = (on: boolean) => { window.clearTimeout(peekTimer.current); peekTimer.current = window.setTimeout(() => setPeek(on), on ? 120 : 220) }
+  useEffect(() => () => window.clearTimeout(peekTimer.current), [])
+  useEffect(() => { if (!sideAuto) setPeek(false) }, [sideAuto])
+  const collapsed = sideAuto ? !peek : manualCollapsed
   useEffect(() => {
     monaco.editor.setTheme(applyPalette(palette)) // sets data-theme/data-palette, then rebuilds the editor theme from the CSS variables
   }, [palette])
-  useEffect(() => { try { localStorage.setItem('dbs-side', collapsed ? 'collapsed' : 'open') } catch {} }, [collapsed])
+  useEffect(() => { try { localStorage.setItem('dbs-side', manualCollapsed ? 'collapsed' : 'open') } catch {} }, [manualCollapsed])
   useEffect(() => {
-    const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 'b' && !(e.target as HTMLElement)?.closest?.('.monaco-editor')) { e.preventDefault(); setCollapsed(c => !c) } }
+    const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 'b' && !useStore.getState().sideAuto && !(e.target as HTMLElement)?.closest?.('.monaco-editor')) { e.preventDefault(); setCollapsed(c => !c) } }
     window.addEventListener('keydown', f)
     return () => window.removeEventListener('keydown', f)
   }, [])
   useEffect(() => { useStore.getState().connect() }, [])
   const cur = all.find(i => i[0] === screen)!
   return (
-    <div className={cx(s.app, collapsed && s.collapsed)}>
-      <nav className={s.side} aria-label="Main">
+    <div className={cx(s.app, collapsed && s.collapsed, sideAuto && s.auto, sideAuto && peek && s.peek)}>
+      <nav className={s.side} aria-label="Main"
+        onMouseEnter={sideAuto ? () => peekSoon(true) : undefined}
+        onMouseLeave={sideAuto ? () => peekSoon(false) : undefined}
+        onFocus={sideAuto ? () => { window.clearTimeout(peekTimer.current); setPeek(true) } : undefined}
+        onBlur={sideAuto ? e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) peekSoon(false) } : undefined}>
         <div className={s.brand}>
-          <span className={s.logo}><Icon n="database" /></span>
+          <img className={s.logo} src="favicon.svg" alt="" />
           <div className={s.brandT}><b>DB Sandbox</b><span>learn by doing</span></div>
-          <button className={cx('ghost', s.collapseBtn)} onClick={() => setCollapsed(c => !c)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (⌘/Ctrl B)`}>
+          {!sideAuto && <button className={cx('ghost', s.collapseBtn)} onClick={() => setCollapsed(c => !c)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (⌘/Ctrl B)`}>
             <Icon n={collapsed ? 'left_panel_open' : 'left_panel_close'} />
-          </button>
+          </button>}
         </div>
         {NAV.map(g => (
           <div key={g.group} className={s.navGroup}>
@@ -80,9 +91,9 @@ export function App() {
           </button>
         </div>
       </nav>
-      <button className={s.sideHandle} onClick={() => setCollapsed(c => !c)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (⌘/Ctrl B)`}>
+      {!sideAuto && <button className={s.sideHandle} onClick={() => setCollapsed(c => !c)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (⌘/Ctrl B)`}>
         <Icon n={collapsed ? 'chevron_right' : 'chevron_left'} />
-      </button>
+      </button>}
       <main className={s.appMain}>
         <header className={s.top}>
           <div className={s.topInner}>

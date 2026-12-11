@@ -5,7 +5,7 @@
 // sidebar
 .side { border-right: 1px solid var(--line); padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; background: color-mix(in srgb, var(--bg0) 60%, transparent); }
 .brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 18px; }
-.logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--violet) 22%, transparent); box-shadow: var(--glow); color: var(--lilac); }
+.logo { width: 34px; height: 34px; border-radius: 10px; flex: none; display: block; box-shadow: var(--glow); }
 .brandT {
   b { font-size: 17.5px; font-weight: 700; letter-spacing: -.01em; display: block; line-height: 1.15; }
   span { font-family: var(--mono); font-size: 11px; color: var(--lilac); letter-spacing: .04em; }
@@ -31,6 +31,15 @@
   .sideFoot { align-items: center; }
   .sideFoot :global(.badge) { padding: 6px; }
   .sideHandle { left: 64px; }
+}
+
+// auto-collapse: the grid keeps a 68px rail and the open sidebar slides over the page
+@media (min-width: 761px) {
+  .auto { grid-template-columns: 68px minmax(0, 1fr);
+    .side { position: relative; z-index: 50; width: 68px; justify-self: start; transition: width .18s ease, box-shadow .18s ease; overflow-x: hidden; }
+  }
+  .peek .side { width: 244px; background: var(--bg1); box-shadow: var(--shadow); }
+  .peek .brand { flex-direction: row; }
 }
 
 // handle on the sidebar edge

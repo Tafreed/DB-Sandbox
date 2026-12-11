@@ -16,6 +16,9 @@ interface State {
   /** The chosen color theme (themes.ts). */
   palette: ThemeId
   setPalette(p: ThemeId): void
+  /** Auto-collapse: the sidebar stays as icons and opens while you point at it. */
+  sideAuto: boolean
+  setSideAuto(on: boolean): void
   dataset: Record<EngineId, 'seeded' | 'empty'>
   views: Partial<Record<EngineId, EngineData>>
   presets: Partial<Record<EngineId, Preset[]>>
@@ -56,6 +59,8 @@ export const useStore = create<State>((set, get) => ({
   theme: themeInfo(startTheme).mode,
   palette: startTheme,
   setPalette: palette => { try { localStorage.setItem('dbs-theme-id', palette) } catch {} set({ palette, theme: themeInfo(palette).mode }) },
+  sideAuto: (() => { try { return localStorage.getItem('dbs-side-auto') === 'on' } catch { return false } })(),
+  setSideAuto: on => { try { localStorage.setItem('dbs-side-auto', on ? 'on' : 'off') } catch {} set({ sideAuto: on }) },
   dataset: { pg: 'seeded', mongo: 'seeded', redis: 'seeded', neo: 'seeded' } as any,
   ...api.initial(),
   healthMsg: {},

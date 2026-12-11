@@ -27,7 +27,7 @@ function ThemeCard({ t, on, pick }: { t: ThemeInfo; on: boolean; pick(): void })
 }
 
 export function Settings() {
-  const { palette, setPalette } = useStore()
+  const { palette, setPalette, sideAuto, setSideAuto } = useStore()
   const [filter, setFilter] = useState<Filter>('all')
   const cur = themeInfo(palette)
   const groups: [ThemeMode, string][] = [['dark', 'Dark themes'], ['light', 'Light themes']]
@@ -46,6 +46,17 @@ export function Settings() {
             </div>
           </section>
         ))}
+      </Panel>
+      <Panel kicker="layout" title="Sidebar" pad>
+        <div className={css.setting}>
+          <div className={css.settingText}>
+            <b id="side-auto-label">Auto-collapse sidebar</b>
+            <span className={css.settingNote}>Shows only icons, and opens over the page while you point at it. Gives the page more room. When it's off, collapse the sidebar yourself with <kbd>⌘/Ctrl</kbd> <kbd>B</kbd>.</span>
+          </div>
+          <button type="button" role="switch" aria-checked={sideAuto} aria-labelledby="side-auto-label" className={cx(css.switch, sideAuto && css.switchOn)} onClick={() => setSideAuto(!sideAuto)}>
+            <span className={css.knob} />
+          </button>
+        </div>
       </Panel>
     </div>
   )

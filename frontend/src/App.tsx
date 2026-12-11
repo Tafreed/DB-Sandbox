@@ -4,6 +4,7 @@ import { applyPalette, monaco } from './editor/monaco'
 import { BACKEND_MODE, IS_LIVE } from './data/api'
 import { API_URL } from './data/live'
 import { Icon, cx } from './ui'
+import { DuneLogo, applyThemedFavicon } from './DuneLogo'
 import s from './App.module.scss'
 import { Sandbox, SandboxTop } from './screens/Sandbox'
 import { Concurrency } from './screens/Concurrency'
@@ -51,6 +52,7 @@ export function App() {
   const collapsed = sideAuto ? !peek : manualCollapsed
   useEffect(() => {
     monaco.editor.setTheme(applyPalette(palette)) // sets data-theme/data-palette, then rebuilds the editor theme from the CSS variables
+    applyThemedFavicon() // the tab icon follows the theme too
   }, [palette])
   useEffect(() => { try { localStorage.setItem('dbs-side', manualCollapsed ? 'collapsed' : 'open') } catch {} }, [manualCollapsed])
   useEffect(() => {
@@ -68,7 +70,7 @@ export function App() {
         onFocus={sideAuto ? () => { window.clearTimeout(peekTimer.current); setPeek(true) } : undefined}
         onBlur={sideAuto ? e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) peekSoon(false) } : undefined}>
         <div className={s.brand}>
-          <img className={s.logo} src="favicon.svg" alt="" />
+          <DuneLogo className={s.logo} />
           <div className={s.brandT}><b>DB Sandbox</b><span>learn by doing</span></div>
           {!sideAuto && <button className={cx('ghost', s.collapseBtn)} onClick={() => setCollapsed(c => !c)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (⌘/Ctrl B)`}>
             <Icon n={collapsed ? 'left_panel_open' : 'left_panel_close'} />

@@ -1,0 +1,8 @@
+// "Data dune" logo colors, taken from the active theme.
+.bgFrom { stop-color: var(--bg2); }
+.bgTo { stop-color: var(--bg0); }
+.r1 { fill: color-mix(in srgb, var(--violet) 65%, var(--bg0)); }
+.r2 { fill: var(--violet); }
+.r3 { fill: var(--lilac); }
+.grain { fill: var(--mint); }
+.dust { fill: var(--mint); fill-opacity: .55; }

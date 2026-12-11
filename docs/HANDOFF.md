@@ -18,6 +18,10 @@ This file is shared by every agent working on the project (Claude Code and Gemin
 4. **Something only the other agent can do:** put it in "Next" with an owner tag, for example "(Claude: republish the artifact)".
 
 ## Session log (newest first)
+- **2026-12-11 · Claude (theme-aware logo):**
+  - The Data dune logo now follows the theme. `frontend/src/DuneLogo.tsx` holds the one geometry: `<DuneLogo/>` draws it inline with CSS variables (sidebar), and `applyThemedFavicon()` writes it as an SVG data URI with the current theme's colors into the tab icon. It runs in `App.tsx` right after `applyPalette()`.
+  - Color mapping: tile `--bg2` → `--bg0`, bottom row `color-mix(--violet 65%, --bg0)`, middle row `--violet`, top rows `--lilac`, lifted grains `--mint`.
+  - `public/favicon.svg` stays as the static Violet night version (shown before the app starts, and the fallback). `apple-touch-icon.png` is static too, because phones save a copy when you add the site to the home screen.
 - **2026-12-11 · Claude (sidebar logo and auto-collapse):**
   - The sidebar logo is now the Data dune icon (`<img src="favicon.svg">`, relative like the videos).
   - New setting in Settings → Sidebar: "Auto-collapse sidebar" (store `sideAuto` / `setSideAuto`, localStorage `dbs-side-auto`). When on, the grid keeps a 68 px icon rail and the full sidebar opens over the page while you hover it or tab into it, then closes; the collapse button, edge handle and ⌘/Ctrl B are hidden or ignored. When off, manual collapse works as before (`dbs-side`). Desktop only (the auto rules are inside `@media (min-width: 761px)`).

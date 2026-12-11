@@ -83,8 +83,10 @@ backend/               FastAPI + Python 3.12 (uv)
   app/adapters/        Real engine adapters: postgres.py, mongo.py, redis_kv.py, neo4j_graph.py
   app/                 Lab routers (concurrency, index_lab, mvcc, durability, cdc)
 docker-compose.yml     Core 4-engine container stack with capped memory
-docs/                  HANDOFF.md (project status) and BACKLOG.md (parked ideas)
+docs/                  HANDOFF.md (project status), architecture.md and BACKLOG.md (parked ideas)
 ```
+
+For how the pieces fit together, with diagrams, see [docs/architecture.md](docs/architecture.md).
 
 ## Useful commands
 

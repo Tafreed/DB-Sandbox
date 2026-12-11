@@ -29,7 +29,7 @@ backend/    FastAPI + uv (Python 3.12). Real engines.
   app/adapters/           One module per engine exposing `adapter`: postgres.py, mongo.py, redis_kv.py, neo4j_graph.py
   tests/                  pytest; each engine test skips if its container isn't running
 docker-compose.yml          Profile "core": postgres:17 (54320), mongo:8.0 rs0 (27018), redis:7.4 (63790), neo4j:5.26 (7475/7688)
-docs/                       HANDOFF.md (status), BACKLOG.md (parked), video/STORYLINES.md
+docs/                       HANDOFF.md (status), architecture.md (diagrams), BACKLOG.md (parked), video/STORYLINES.md
 ```
 
 ## Commands
